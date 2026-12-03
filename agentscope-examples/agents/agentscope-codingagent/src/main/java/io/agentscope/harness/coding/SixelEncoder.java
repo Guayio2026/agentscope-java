@@ -36,7 +36,9 @@ final class SixelEncoder {
         }
         List<Integer> palette = new ArrayList<>();
         if (count > 0) split(samples, 0, count, 7, palette);
-        StringBuilder data = new StringBuilder("\033P0;1;0q\"1;1;").append(w).append(';').append(h);
+        int background = palette.size();
+        palette.add(0x101018);
+        StringBuilder data = new StringBuilder("\033P0;0;0q\"1;1;").append(w).append(';').append(h);
         for (int i = 0; i < palette.size(); i++) {
             data.append('#').append(i).append(";2");
             for (int shift : CHANNELS)
@@ -47,7 +49,7 @@ final class SixelEncoder {
             int rgb = pixels[i];
             pixels[i] =
                     (rgb >>> 24) < 128
-                            ? -1
+                            ? background
                             : cache.computeIfAbsent(rgb & 0xffffff, c -> nearest(c, palette));
         }
         for (int y = 0; y < h; y += 6) {

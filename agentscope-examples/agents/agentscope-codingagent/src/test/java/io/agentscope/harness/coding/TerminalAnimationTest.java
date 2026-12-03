@@ -25,13 +25,14 @@ import org.junit.jupiter.api.Test;
 
 class TerminalAnimationTest {
     @Test
-    void sixelPreservesTransparentPixelsAndCompressesRuns() {
+    void sixelPaintsBackgroundAndCompressesRuns() {
         var image =
                 new java.awt.image.BufferedImage(6, 7, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         for (int x = 1; x < 6; x++) image.setRGB(x, 0, 0xffff0000);
         image.setRGB(0, 6, 0xffff0000);
         assertEquals(
-                "\033P0;1;0q\"1;1;6;7#0;2;100;0;0#0?!5@-#0@\033\\", SixelEncoder.encode(image));
+                "\033P0;0;0q\"1;1;6;7#0;2;100;0;0#1;2;6;6;9#0?!5@$#1~!5}-#0@$#1?!5@\033\\",
+                SixelEncoder.encode(image));
     }
 
     @Test
@@ -40,9 +41,26 @@ class TerminalAnimationTest {
         new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), true, true)
                 .banner("workspace", "model");
         String output = bytes.toString(StandardCharsets.UTF_8);
-        assertTrue(output.contains("\033P0;1;0q\"1;1;240;240"));
+        assertTrue(output.contains("\033P0;0;0q\"1;1;240;240"));
         assertTrue(output.indexOf("\033\\") < output.indexOf("AgentScope Coding Agent"));
         assertTrue(output.endsWith("\r\n"));
+    }
+
+    @Test
+    void idleFramesShareCanvasAndFollowBlinkCadence() throws Exception {
+        for (int i = 0; i < 6; i++) {
+            var frame =
+                    javax.imageio.ImageIO.read(
+                            TerminalAnimation.class.getResource("logo-" + i + ".png"));
+            assertEquals(240, frame.getWidth());
+            assertEquals(240, frame.getHeight());
+            assertEquals(0, frame.getRGB(0, 0) >>> 24);
+            assertEquals(255, frame.getRGB(120, 120) >>> 24);
+        }
+        assertEquals(java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5), TerminalAnimation.IDLE_SEQUENCE);
+        assertEquals(
+                java.util.List.of(650, 650, 650, 650, 110, 220, 110, 550),
+                TerminalAnimation.IDLE_DELAYS);
     }
 
     @Test

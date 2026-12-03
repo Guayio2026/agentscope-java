@@ -88,11 +88,22 @@ public class CodingChatCli {
                                 System.console() == null
                                         ? java.nio.charset.StandardCharsets.UTF_8
                                         : System.console().charset()))) {
+            boolean firstPrompt = true;
             String line;
             while (true) {
                 System.out.print(terminal.style("1;96", "You> "));
                 System.out.flush();
-                line = reader.readLine();
+                if (firstPrompt) {
+                    Runnable stopIdle = terminal.startIdle();
+                    try {
+                        line = reader.readLine();
+                    } finally {
+                        stopIdle.run();
+                    }
+                    firstPrompt = false;
+                } else {
+                    line = reader.readLine();
+                }
                 if (line == null
                         || line.equalsIgnoreCase("/exit")
                         || line.equalsIgnoreCase("/quit")) {

@@ -34,6 +34,10 @@ final class TerminalAnimation {
     private final boolean interactive;
 
     private final boolean sixel;
+    private final String[] idleFrames = new String[6];
+    static final java.util.List<Integer> IDLE_SEQUENCE = java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5);
+    static final java.util.List<Integer> IDLE_DELAYS =
+            java.util.List.of(650, 650, 650, 650, 110, 220, 110, 550);
 
     TerminalAnimation(PrintStream out, boolean interactive) {
         this(out, interactive, supportsSixel(System.getenv()));
@@ -76,14 +80,17 @@ final class TerminalAnimation {
             style("36", "review <pr_url>") + "  审 PR",
             style("36", "/exit") + "  退出"
         };
-        BufferedImage logo = ImageIO.read(TerminalAnimation.class.getResource("logo.png"));
         if (sixel) {
-            // Reserve the banner before drawing so scrolling and the Sixel cursor mode
-            // do not change the origin. Layout assumes an 8 x 16 terminal cell.
-            int rows = (logo.getHeight() + 15) / 16;
-            int column = (logo.getWidth() + 7) / 8 + 4;
-            out.print("\r\n".repeat(rows) + "\033[" + rows + "A\0337");
-            out.print(SixelEncoder.encode(logo));
+            for (int i = 0; i < idleFrames.length; i++) {
+                BufferedImage frame =
+                        ImageIO.read(TerminalAnimation.class.getResource("logo-" + i + ".png"));
+                idleFrames[i] = SixelEncoder.encode(frame);
+            }
+            // Fixed origin for redraws, including when the input wraps onto another line.
+            int rows = 15;
+            int column = 34;
+            out.print("\033[2J\033[H\0337");
+            out.print(idleFrames[0]);
             out.print("\0338\033[" + ((rows - info.length) / 2) + "B");
             for (String line : info) {
                 out.print("\033[" + column + "G" + line + "\r\n");
@@ -92,6 +99,7 @@ final class TerminalAnimation {
             out.flush();
             return;
         }
+        BufferedImage logo = ImageIO.read(TerminalAnimation.class.getResource("logo.png"));
         BufferedImage thumbnail = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = thumbnail.createGraphics();
         graphics.drawImage(logo.getScaledInstance(32, 32, Image.SCALE_AREA_AVERAGING), 0, 0, null);
@@ -159,6 +167,34 @@ final class TerminalAnimation {
                 + String.format(Locale.ROOT, " (%d.%ds)", millis / 1000, millis / 100 % 10);
     }
 
+    Runnable startIdle() {
+        if (!interactive || !sixel) return () -> {};
+        Thread thread =
+                new Thread(
+                        () -> {
+                            int step = 0;
+                            try {
+                                while (!Thread.currentThread().isInterrupted()) {
+                                    Thread.sleep(IDLE_DELAYS.get(step));
+                                    step = (step + 1) % IDLE_SEQUENCE.size();
+                                    synchronized (out) {
+                                        out.print(
+                                                "\0337\033[H"
+                                                        + idleFrames[IDLE_SEQUENCE.get(step)]
+                                                        + "\0338");
+                                        out.flush();
+                                    }
+                                }
+                            } catch (InterruptedException done) {
+                                // First input completed.
+                            }
+                        },
+                        "coding-cli-idle");
+        thread.setDaemon(true);
+        thread.start();
+        return () -> stop(thread);
+    }
+
     Runnable startThinking() {
         if (!interactive) {
             return () -> {};
@@ -183,20 +219,24 @@ final class TerminalAnimation {
         thread.setDaemon(true);
         thread.start();
         return () -> {
-            thread.interrupt();
-            boolean interrupted = false;
-            while (thread.isAlive()) {
-                try {
-                    thread.join();
-                } catch (InterruptedException e) {
-                    interrupted = true;
-                }
-            }
+            stop(thread);
             out.print(CLEAR);
             out.flush();
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
         };
+    }
+
+    private static void stop(Thread thread) {
+        thread.interrupt();
+        boolean interrupted = false;
+        while (thread.isAlive()) {
+            try {
+                thread.join();
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 }
