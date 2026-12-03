@@ -53,14 +53,8 @@ import java.util.stream.Collectors;
  */
 public class CodingChatCli {
 
-    private static final String ANSI_RESET = "\u001B[0m";
-    private static final String ANSI_BOLD = "\u001B[1m";
-    private static final String ANSI_CYAN = "\u001B[36m";
-    private static final String ANSI_GREEN = "\u001B[32m";
-    private static final String ANSI_YELLOW = "\u001B[33m";
-
     public static void main(String[] args) throws Exception {
-        printBanner();
+        TerminalAnimation terminal = new TerminalAnimation(System.out, System.console() != null);
 
         Path cwd = Paths.get(System.getProperty("user.dir"));
         Model model = buildModel();
@@ -83,7 +77,8 @@ public class CodingChatCli {
 
         ChatUiChannel chat = bootstrap.chatUiChannel();
 
-        System.out.println(ANSI_GREEN + "✓ Coding Agent ready" + ANSI_RESET);
+        terminal.banner();
+        System.out.println(terminal.style("32", "✓ Coding Agent ready"));
         System.out.println("  Workspace: " + CodingBootstrap.DEFAULT_WORKSPACE_ROOT);
         System.out.println(
                 "  Model: "
@@ -92,34 +87,38 @@ public class CodingChatCli {
         System.out.println("Type your message, or:");
         System.out.println(
                 "  "
-                        + ANSI_CYAN
-                        + "review <pr_url>"
-                        + ANSI_RESET
+                        + terminal.style("36", "review <pr_url>")
                         + "  — trigger reviewer agent on a PR");
-        System.out.println("  " + ANSI_CYAN + "/exit" + ANSI_RESET + "             — quit");
+        System.out.println("  " + terminal.style("36", "/exit") + "             — quit");
         System.out.println();
         System.out.println("Try one of these (the agent works inside its own workspace):");
         System.out.println(
-                "  " + ANSI_CYAN + "\"write hello.txt with a haiku about Java\"" + ANSI_RESET);
+                "  " + terminal.style("36", "\"write hello.txt with a haiku about Java\""));
         System.out.println(
                 "  "
-                        + ANSI_CYAN
-                        + "\"fetch"
-                        + " https://github.com/anthropics/anthropic-sdk-python/blob/main/README.md"
-                        + " and summarize it\""
-                        + ANSI_RESET);
+                        + terminal.style(
+                                "36",
+                                "\"fetch"
+                                    + " https://github.com/anthropics/anthropic-sdk-python/blob/main/README.md"
+                                    + " and summarize it\""));
         System.out.println(
                 "  "
-                        + ANSI_CYAN
-                        + "\"clone https://github.com/<owner>/<repo> into the workspace and tell me"
-                        + " what it does\""
-                        + ANSI_RESET);
+                        + terminal.style(
+                                "36",
+                                "\"clone https://github.com/<owner>/<repo> into the workspace and"
+                                        + " tell me what it does\""));
         System.out.println();
 
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(System.in))) {
+        try (BufferedReader reader =
+                new BufferedReader(
+                        new InputStreamReader(
+                                System.in,
+                                System.console() == null
+                                        ? java.nio.charset.StandardCharsets.UTF_8
+                                        : System.console().charset()))) {
             String line;
             while (true) {
-                System.out.print(ANSI_BOLD + "You> " + ANSI_RESET);
+                System.out.print(terminal.style("1;96", "You> "));
                 System.out.flush();
                 line = reader.readLine();
                 if (line == null
@@ -134,21 +133,21 @@ public class CodingChatCli {
 
                 if (line.startsWith("review ")) {
                     String prUrl = line.substring("review ".length()).trim();
-                    dispatchReviewer(chat, prUrl);
+                    dispatchReviewer(chat, prUrl, terminal);
                     continue;
                 }
 
-                System.out.print(ANSI_YELLOW + "Agent> " + ANSI_RESET);
-                System.out.flush();
                 try {
-                    Msg reply = chat.send(line).block();
+                    Msg reply = send(chat, line, terminal);
                     if (reply != null) {
                         String text =
                                 reply.getContent().stream()
                                         .filter(b -> b instanceof TextBlock)
                                         .map(b -> ((TextBlock) b).getText())
                                         .collect(Collectors.joining("\n"));
-                        System.out.println(text.isEmpty() ? "[no text response]" : text);
+                        System.out.println(
+                                terminal.style("33", "Agent> ")
+                                        + (text.isEmpty() ? "[no text response]" : text));
                     }
                 } catch (Exception e) {
                     System.err.println("[Error] " + e.getMessage());
@@ -160,17 +159,17 @@ public class CodingChatCli {
         bootstrap.stop();
     }
 
-    private static void dispatchReviewer(ChatUiChannel chat, String prUrl) {
+    private static void dispatchReviewer(
+            ChatUiChannel chat, String prUrl, TerminalAnimation terminal) {
         if (prUrl.isBlank()) {
             System.err.println("[Error] Usage: review <pr_url>");
             return;
         }
-        System.out.println(
-                ANSI_YELLOW + "Reviewer> " + ANSI_RESET + "Triggering review of: " + prUrl);
+        System.out.println(terminal.style("33", "Reviewer> ") + "Triggering review of: " + prUrl);
         String reviewPrompt =
                 "Please review the following pull request and provide detailed feedback: " + prUrl;
         try {
-            Msg reply = chat.send(reviewPrompt).block();
+            Msg reply = send(chat, reviewPrompt, terminal);
             if (reply != null) {
                 String text =
                         reply.getContent().stream()
@@ -189,11 +188,12 @@ public class CodingChatCli {
         return io.agentscope.harness.coding.agent.CodingAgentFactory.buildModel();
     }
 
-    private static void printBanner() {
-        System.out.println(ANSI_BOLD + ANSI_CYAN);
-        System.out.println("  ╔═══════════════════════════════════════════╗");
-        System.out.println("  ║        AgentScope Coding Agent CLI        ║");
-        System.out.println("  ╚═══════════════════════════════════════════╝");
-        System.out.println(ANSI_RESET);
+    private static Msg send(ChatUiChannel chat, String prompt, TerminalAnimation terminal) {
+        Runnable stop = terminal.startThinking();
+        try {
+            return chat.send(prompt).block();
+        } finally {
+            stop.run();
+        }
     }
 }
