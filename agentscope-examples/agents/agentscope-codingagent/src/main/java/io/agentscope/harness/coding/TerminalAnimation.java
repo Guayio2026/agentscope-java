@@ -15,8 +15,11 @@
  */
 package io.agentscope.harness.coding;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.util.Locale;
+import javax.imageio.ImageIO;
 
 final class TerminalAnimation {
     static final String CLEAR = "\r\u001B[2K";
@@ -36,18 +39,70 @@ final class TerminalAnimation {
         return interactive ? "\u001B[" + codes + "m" + text + RESET : text;
     }
 
-    void banner() throws InterruptedException {
-        String[] words = {"AgentScope", " Coding", " Agent", " CLI"};
-        StringBuilder line = new StringBuilder();
-        for (int i = 0; i < words.length; i++) {
-            line.append(style("1;38;5;" + COLORS[i], words[i]));
-            if (interactive && i < words.length - 1) {
-                out.print(CLEAR + line);
-                out.flush();
-                Thread.sleep(150);
+    void banner(String workspace, String model) throws InterruptedException, IOException {
+        String title = "AgentScope Coding Agent";
+        if (!interactive) {
+            out.println(title);
+            return;
+        }
+        String[] info = {
+            style("1;96", title),
+            style("32", "✓ 已就绪"),
+            "",
+            "工作区  " + workspace,
+            "模型    " + model,
+            "",
+            style("36", "review <pr_url>") + "  审 PR",
+            style("36", "/exit") + "  退出"
+        };
+        BufferedImage logo = ImageIO.read(TerminalAnimation.class.getResource("logo.png"));
+        int rows = logo.getHeight() / 2;
+        int top = (rows - info.length) / 2;
+        for (int row = 0; row < rows; row++) {
+            StringBuilder line = new StringBuilder();
+            for (int x = 0; x < logo.getWidth(); x++) {
+                int upper = logo.getRGB(x, row * 2);
+                int lower = logo.getRGB(x, row * 2 + 1);
+                boolean hasUpper = (upper >>> 24) != 0;
+                boolean hasLower = (lower >>> 24) != 0;
+                if (!hasUpper || !hasLower) {
+                    line.append(RESET);
+                }
+                if (hasUpper) {
+                    color(line, 38, upper);
+                    if (hasLower) {
+                        color(line, 48, lower);
+                    }
+                    line.append('▀');
+                } else if (hasLower) {
+                    color(line, 38, lower);
+                    line.append('▄');
+                } else {
+                    line.append(' ');
+                }
+            }
+            line.append(RESET);
+            if (row >= top && row < top + info.length) {
+                line.append("   ").append(info[row - top]);
+            }
+            out.println(line);
+            out.flush();
+            if (row + 1 < rows) {
+                Thread.sleep(22);
             }
         }
-        out.println((interactive ? CLEAR : "") + line);
+    }
+
+    private static void color(StringBuilder line, int channel, int rgb) {
+        line.append("\u001B[")
+                .append(channel)
+                .append(";2;")
+                .append((rgb >> 16) & 255)
+                .append(';')
+                .append((rgb >> 8) & 255)
+                .append(';')
+                .append(rgb & 255)
+                .append('m');
     }
 
     static String frame(long millis) {

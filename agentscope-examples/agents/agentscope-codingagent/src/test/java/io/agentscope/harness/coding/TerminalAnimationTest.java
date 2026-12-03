@@ -36,11 +36,33 @@ class TerminalAnimationTest {
         var bytes = new ByteArrayOutputStream();
         var terminal =
                 new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), false);
-        terminal.banner();
+        terminal.banner("workspace", "model");
         terminal.startThinking().run();
         assertEquals(
-                "AgentScope Coding Agent CLI" + System.lineSeparator(),
+                "AgentScope Coding Agent" + System.lineSeparator(),
                 bytes.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void interactiveBannerCentersDetailsBesideTrueColorLogo() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        var terminal =
+                new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), true);
+        terminal.banner("/tmp/项目", "test-model");
+        String output = bytes.toString(StandardCharsets.UTF_8);
+        assertTrue(output.contains("\u001B[38;2;"));
+        assertTrue(output.contains("\u001B[48;2;"));
+        assertTrue(output.contains("▄"));
+        assertTrue(output.contains("▀"));
+        assertTrue(output.contains("\u001B[0m "));
+        var lines = output.replaceAll("\u001B\\[[0-9;]*m", "").lines().toList();
+        assertEquals(16, lines.size());
+        assertEquals("AgentScope Coding Agent", lines.get(4).substring(35));
+        assertEquals("✓ 已就绪", lines.get(5).substring(35));
+        assertTrue(lines.get(7).endsWith("/tmp/项目"));
+        assertTrue(lines.get(8).endsWith("test-model"));
+        assertEquals("review <pr_url>  审 PR", lines.get(10).substring(35));
+        assertEquals("/exit  退出", lines.get(11).substring(35));
     }
 
     @Test

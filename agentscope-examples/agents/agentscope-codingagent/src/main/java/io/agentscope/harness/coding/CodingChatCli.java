@@ -77,37 +77,9 @@ public class CodingChatCli {
 
         ChatUiChannel chat = bootstrap.chatUiChannel();
 
-        terminal.banner();
-        System.out.println(terminal.style("32", "✓ Coding Agent ready"));
-        System.out.println("  Workspace: " + CodingBootstrap.DEFAULT_WORKSPACE_ROOT);
-        System.out.println(
-                "  Model: "
-                        + io.agentscope.harness.coding.agent.CodingAgentFactory.resolveModelId());
-        System.out.println();
-        System.out.println("Type your message, or:");
-        System.out.println(
-                "  "
-                        + terminal.style("36", "review <pr_url>")
-                        + "  — trigger reviewer agent on a PR");
-        System.out.println("  " + terminal.style("36", "/exit") + "             — quit");
-        System.out.println();
-        System.out.println("Try one of these (the agent works inside its own workspace):");
-        System.out.println(
-                "  " + terminal.style("36", "\"write hello.txt with a haiku about Java\""));
-        System.out.println(
-                "  "
-                        + terminal.style(
-                                "36",
-                                "\"fetch"
-                                    + " https://github.com/anthropics/anthropic-sdk-python/blob/main/README.md"
-                                    + " and summarize it\""));
-        System.out.println(
-                "  "
-                        + terminal.style(
-                                "36",
-                                "\"clone https://github.com/<owner>/<repo> into the workspace and"
-                                        + " tell me what it does\""));
-        System.out.println();
+        terminal.banner(
+                CodingBootstrap.DEFAULT_WORKSPACE_ROOT.toString(),
+                io.agentscope.harness.coding.agent.CodingAgentFactory.resolveModelId());
 
         try (BufferedReader reader =
                 new BufferedReader(
