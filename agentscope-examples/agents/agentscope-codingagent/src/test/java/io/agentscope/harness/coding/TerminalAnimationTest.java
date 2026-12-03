@@ -38,12 +38,38 @@ class TerminalAnimationTest {
     @Test
     void sixelBannerDrawsImageBeforeWelcome() throws Exception {
         var bytes = new ByteArrayOutputStream();
-        new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), true, true)
-                .banner("workspace", "model");
+        var terminal =
+                new TerminalAnimation(
+                        new PrintStream(bytes, true, StandardCharsets.UTF_8), true, true);
+        terminal.banner("workspace", "model");
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertTrue(output.contains("\033P0;0;0q\"1;1;240;240"));
         assertTrue(output.indexOf("\033\\") < output.indexOf("Aoyuki · AgentScope Coding Agent"));
-        assertTrue(output.endsWith("\r\n"));
+        String firstFrame = output.substring(output.indexOf("\033P"), output.indexOf("\033\\") + 2);
+        String restore = "\0337\033[H" + firstFrame + "\0338";
+        assertTrue(output.endsWith(restore));
+        bytes.reset();
+        Runnable stop = terminal.startThinking();
+        try {
+            String secondFrame =
+                    SixelEncoder.encode(
+                            javax.imageio.ImageIO.read(
+                                    TerminalAnimation.class.getResource("logo-1.png")));
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (!bytes.toString(StandardCharsets.UTF_8).contains(secondFrame)
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(50);
+            }
+            assertTrue(bytes.toString(StandardCharsets.UTF_8).contains(secondFrame));
+        } finally {
+            stop.run();
+        }
+        assertTrue(
+                bytes.toString(StandardCharsets.UTF_8).endsWith(restore + TerminalAnimation.CLEAR));
+        bytes.reset();
+        terminal.startThinking().run();
+        org.junit.jupiter.api.Assertions.assertFalse(
+                bytes.toString(StandardCharsets.UTF_8).contains("\033P"));
     }
 
     @Test
@@ -58,9 +84,6 @@ class TerminalAnimationTest {
             assertEquals(255, frame.getRGB(120, 120) >>> 24);
         }
         assertEquals(java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5), TerminalAnimation.IDLE_SEQUENCE);
-        assertEquals(
-                java.util.List.of(700, 700, 700, 700, 180, 420, 180, 900),
-                TerminalAnimation.IDLE_DELAYS);
     }
 
     @Test

@@ -36,8 +36,7 @@ final class TerminalAnimation {
     private final boolean sixel;
     private final String[] idleFrames = new String[6];
     static final java.util.List<Integer> IDLE_SEQUENCE = java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5);
-    static final java.util.List<Integer> IDLE_DELAYS =
-            java.util.List.of(700, 700, 700, 700, 180, 420, 180, 900);
+    private boolean bannerFresh;
 
     TerminalAnimation(PrintStream out, boolean interactive) {
         this(out, interactive, supportsSixel(System.getenv()));
@@ -97,6 +96,16 @@ final class TerminalAnimation {
             }
             out.print("\r\n".repeat(rows - (rows - info.length) / 2 - info.length));
             out.flush();
+            int[] greetFrames = {1, 2, 3, 4, 5, 0};
+            int[] greetDelays = {260, 140, 320, 140, 520, 0};
+            for (int i = 0; i < greetFrames.length; i++) {
+                if (greetDelays[i] > 0) {
+                    Thread.sleep(greetDelays[i]);
+                }
+                drawAvatar(greetFrames[i]);
+                out.flush();
+            }
+            bannerFresh = true;
             return;
         }
         BufferedImage logo = ImageIO.read(TerminalAnimation.class.getResource("logo.png"));
@@ -168,31 +177,7 @@ final class TerminalAnimation {
     }
 
     Runnable startIdle() {
-        if (!interactive || !sixel) return () -> {};
-        Thread thread =
-                new Thread(
-                        () -> {
-                            int step = 0;
-                            try {
-                                while (!Thread.currentThread().isInterrupted()) {
-                                    Thread.sleep(IDLE_DELAYS.get(step));
-                                    step = (step + 1) % IDLE_SEQUENCE.size();
-                                    synchronized (out) {
-                                        out.print(
-                                                "\0337\033[H"
-                                                        + idleFrames[IDLE_SEQUENCE.get(step)]
-                                                        + "\0338");
-                                        out.flush();
-                                    }
-                                }
-                            } catch (InterruptedException done) {
-                                // First input completed.
-                            }
-                        },
-                        "coding-cli-idle");
-        thread.setDaemon(true);
-        thread.start();
-        return () -> stop(thread);
+        return () -> {};
     }
 
     Runnable startThinking() {
@@ -200,29 +185,38 @@ final class TerminalAnimation {
             return () -> {};
         }
         long start = System.nanoTime();
-        out.print(frame(0));
-        out.flush();
+        boolean animateAvatar = sixel && bannerFresh;
+        bannerFresh = false;
         Thread thread =
                 new Thread(
                         () -> {
+                            int tick = 0;
                             try {
                                 while (!Thread.currentThread().isInterrupted()) {
-                                    Thread.sleep(100);
+                                    if (animateAvatar && tick % 3 == 0) {
+                                        drawAvatar(IDLE_SEQUENCE.get(tick / 3));
+                                    }
                                     out.print(frame((System.nanoTime() - start) / 1_000_000));
                                     out.flush();
+                                    tick = (tick + 1) % (3 * IDLE_SEQUENCE.size());
+                                    Thread.sleep(100);
                                 }
                             } catch (InterruptedException done) {
                                 // The caller is ready to print the response.
+                            } finally {
+                                if (animateAvatar) drawAvatar(0);
+                                out.print(CLEAR);
+                                out.flush();
                             }
                         },
                         "coding-cli-spinner");
         thread.setDaemon(true);
         thread.start();
-        return () -> {
-            stop(thread);
-            out.print(CLEAR);
-            out.flush();
-        };
+        return () -> stop(thread);
+    }
+
+    private void drawAvatar(int index) {
+        out.print("\0337\033[H" + idleFrames[index] + "\0338");
     }
 
     private static void stop(Thread thread) {
