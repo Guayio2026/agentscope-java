@@ -15,10 +15,13 @@
  */
 package io.agentscope.harness.coding;
 
+import java.awt.Graphics2D;
+import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.Locale;
+import java.util.Map;
 import javax.imageio.ImageIO;
 
 final class TerminalAnimation {
@@ -30,7 +33,25 @@ final class TerminalAnimation {
     private final PrintStream out;
     private final boolean interactive;
 
+    private final boolean sixel;
+
     TerminalAnimation(PrintStream out, boolean interactive) {
+        this(out, interactive, supportsSixel(System.getenv()));
+    }
+
+    static boolean supportsSixel(Map<String, String> env) {
+        String term = env.getOrDefault("TERM", "");
+        if ("true".equalsIgnoreCase(env.get("AGENTSCOPE_CLI_SIXEL"))) return true;
+        if (term.equals("dumb") || env.containsKey("TMUX") || term.startsWith("screen"))
+            return false;
+        return !env.getOrDefault("WT_SESSION", "").isBlank()
+                || term.contains("sixel")
+                || term.equals("mlterm")
+                || term.equals("yaft-256color");
+    }
+
+    TerminalAnimation(PrintStream out, boolean interactive, boolean sixel) {
+        this.sixel = sixel;
         this.out = out;
         this.interactive = interactive;
     }
@@ -56,6 +77,26 @@ final class TerminalAnimation {
             style("36", "/exit") + "  退出"
         };
         BufferedImage logo = ImageIO.read(TerminalAnimation.class.getResource("logo.png"));
+        if (sixel) {
+            // Reserve the banner before drawing so scrolling and the Sixel cursor mode
+            // do not change the origin. Layout assumes an 8 x 16 terminal cell.
+            int rows = (logo.getHeight() + 15) / 16;
+            int column = (logo.getWidth() + 7) / 8 + 4;
+            out.print("\r\n".repeat(rows) + "\033[" + rows + "A\0337");
+            out.print(SixelEncoder.encode(logo));
+            out.print("\0338\033[" + ((rows - info.length) / 2) + "B");
+            for (String line : info) {
+                out.print("\033[" + column + "G" + line + "\r\n");
+            }
+            out.print("\r\n".repeat(rows - (rows - info.length) / 2 - info.length));
+            out.flush();
+            return;
+        }
+        BufferedImage thumbnail = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = thumbnail.createGraphics();
+        graphics.drawImage(logo.getScaledInstance(32, 32, Image.SCALE_AREA_AVERAGING), 0, 0, null);
+        graphics.dispose();
+        logo = thumbnail;
         int rows = logo.getHeight() / 2;
         int top = (rows - info.length) / 2;
         for (int row = 0; row < rows; row++) {

@@ -25,6 +25,27 @@ import org.junit.jupiter.api.Test;
 
 class TerminalAnimationTest {
     @Test
+    void sixelPreservesTransparentPixelsAndCompressesRuns() {
+        var image =
+                new java.awt.image.BufferedImage(6, 7, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int x = 1; x < 6; x++) image.setRGB(x, 0, 0xffff0000);
+        image.setRGB(0, 6, 0xffff0000);
+        assertEquals(
+                "\033P0;1;0q\"1;1;6;7#0;2;100;0;0#0?!5@-#0@\033\\", SixelEncoder.encode(image));
+    }
+
+    @Test
+    void sixelBannerDrawsImageBeforeWelcome() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), true, true)
+                .banner("workspace", "model");
+        String output = bytes.toString(StandardCharsets.UTF_8);
+        assertTrue(output.contains("\033P0;1;0q\"1;1;240;240"));
+        assertTrue(output.indexOf("\033\\") < output.indexOf("AgentScope Coding Agent"));
+        assertTrue(output.endsWith("\r\n"));
+    }
+
+    @Test
     void framesRotateAndShowElapsedTenths() {
         assertTrue(TerminalAnimation.frame(0).contains("✶ 思考中"));
         assertTrue(TerminalAnimation.frame(1499).endsWith("(1.4s)"));
@@ -47,7 +68,8 @@ class TerminalAnimationTest {
     void interactiveBannerCentersDetailsBesideTrueColorLogo() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var terminal =
-                new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), true);
+                new TerminalAnimation(
+                        new PrintStream(bytes, true, StandardCharsets.UTF_8), true, false);
         terminal.banner("/tmp/项目", "test-model");
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertTrue(output.contains("\u001B[38;2;"));
@@ -69,7 +91,8 @@ class TerminalAnimationTest {
     void stoppingClearsLineAndPreservesInterrupt() {
         var bytes = new ByteArrayOutputStream();
         var terminal =
-                new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), true);
+                new TerminalAnimation(
+                        new PrintStream(bytes, true, StandardCharsets.UTF_8), true, false);
         Runnable stop = terminal.startThinking();
         Thread.currentThread().interrupt();
         try {
