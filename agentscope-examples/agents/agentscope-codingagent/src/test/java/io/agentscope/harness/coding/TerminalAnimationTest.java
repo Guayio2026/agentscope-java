@@ -42,7 +42,7 @@ class TerminalAnimationTest {
                 .banner("workspace", "model");
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertTrue(output.contains("\033P0;0;0q\"1;1;240;240"));
-        assertTrue(output.indexOf("\033\\") < output.indexOf("AgentScope Coding Agent"));
+        assertTrue(output.indexOf("\033\\") < output.indexOf("Aoyuki · AgentScope Coding Agent"));
         assertTrue(output.endsWith("\r\n"));
     }
 
@@ -59,7 +59,7 @@ class TerminalAnimationTest {
         }
         assertEquals(java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5), TerminalAnimation.IDLE_SEQUENCE);
         assertEquals(
-                java.util.List.of(650, 650, 650, 650, 110, 220, 110, 550),
+                java.util.List.of(700, 700, 700, 700, 180, 420, 180, 900),
                 TerminalAnimation.IDLE_DELAYS);
     }
 
@@ -78,7 +78,7 @@ class TerminalAnimationTest {
         terminal.banner("workspace", "model");
         terminal.startThinking().run();
         assertEquals(
-                "AgentScope Coding Agent" + System.lineSeparator(),
+                "Aoyuki · AgentScope Coding Agent" + System.lineSeparator(),
                 bytes.toString(StandardCharsets.UTF_8));
     }
 
@@ -97,7 +97,7 @@ class TerminalAnimationTest {
         assertTrue(output.contains("\u001B[0m "));
         var lines = output.replaceAll("\u001B\\[[0-9;]*m", "").lines().toList();
         assertEquals(16, lines.size());
-        assertEquals("AgentScope Coding Agent", lines.get(4).substring(35));
+        assertEquals("Aoyuki · AgentScope Coding Agent", lines.get(4).substring(35));
         assertEquals("✓ 已就绪", lines.get(5).substring(35));
         assertTrue(lines.get(7).endsWith("/tmp/项目"));
         assertTrue(lines.get(8).endsWith("test-model"));

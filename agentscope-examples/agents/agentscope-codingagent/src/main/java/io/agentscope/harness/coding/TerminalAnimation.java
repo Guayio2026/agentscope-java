@@ -37,7 +37,7 @@ final class TerminalAnimation {
     private final String[] idleFrames = new String[6];
     static final java.util.List<Integer> IDLE_SEQUENCE = java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5);
     static final java.util.List<Integer> IDLE_DELAYS =
-            java.util.List.of(650, 650, 650, 650, 110, 220, 110, 550);
+            java.util.List.of(700, 700, 700, 700, 180, 420, 180, 900);
 
     TerminalAnimation(PrintStream out, boolean interactive) {
         this(out, interactive, supportsSixel(System.getenv()));
@@ -65,7 +65,7 @@ final class TerminalAnimation {
     }
 
     void banner(String workspace, String model) throws InterruptedException, IOException {
-        String title = "AgentScope Coding Agent";
+        String title = "Aoyuki · AgentScope Coding Agent";
         if (!interactive) {
             out.println(title);
             return;

@@ -129,7 +129,7 @@ public class CodingChatCli {
                                         .map(b -> ((TextBlock) b).getText())
                                         .collect(Collectors.joining("\n"));
                         System.out.println(
-                                terminal.style("33", "Agent> ")
+                                terminal.style("33", "Aoyuki> ")
                                         + (text.isEmpty() ? "[no text response]" : text));
                     }
                 } catch (Exception e) {
