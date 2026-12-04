@@ -24,6 +24,16 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 class TerminalAnimationTest {
+    private static final String[] BANNER_LINES = {
+        "▄████▄  ▄████▄  ██  ██  ██  ██  ██  ▄█  ██████",
+        "██  ██  ██  ██  ▀█▄▄█▀  ██  ██  ██▄█▀     ██",
+        "██████  ██  ██    ██    ██  ██  ████      ██",
+        "██  ██  ██  ██    ██    ██  ██  ██▀█▄     ██",
+        "██  ██  ▀████▀    ██    ▀████▀  ██  ▀█  ██████",
+        "",
+        "✦ 苍雪   ● 在线"
+    };
+
     @Test
     void sixelPaintsBackgroundAndCompressesRuns() {
         var image =
@@ -44,11 +54,13 @@ class TerminalAnimationTest {
         terminal.banner();
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertTrue(output.contains("\033P0;0;0q\"1;1;240;240"));
-        assertTrue(
-                output.contains(
-                        "\0338\033[6B\033[34G\033[38;5;111m▄▀█ █▀█ █▄█ █░█ █▄▀ █    ✦ 苍雪 · Coding"
-                            + " Agent\033[0m\r\n"
-                            + "\033[34G\033[38;5;111m█▀█ █▄█ ░█░ █▄█ █░█ █    ● 在线\033[0m\r\n"));
+        StringBuilder expected = new StringBuilder("\0338\033[4B");
+        for (String line : BANNER_LINES) {
+            expected.append("\033[34G");
+            if (!line.isEmpty()) expected.append("\033[38;5;111m").append(line).append("\033[0m");
+            expected.append("\r\n");
+        }
+        assertTrue(output.contains(expected));
         String firstFrame = output.substring(output.indexOf("\033P"), output.indexOf("\033\\") + 2);
         String restore = "\0337\033[H" + firstFrame + "\0338";
         assertTrue(output.endsWith(restore));
@@ -124,9 +136,10 @@ class TerminalAnimationTest {
         assertTrue(output.contains("\u001B[0m "));
         var lines = output.replaceAll("\u001B\\[[0-9;]*m", "").lines().toList();
         assertEquals(16, lines.size());
-        assertEquals("▄▀█ █▀█ █▄█ █░█ █▄▀ █    ✦ 苍雪 · Coding Agent", lines.get(7).substring(35));
-        assertEquals("█▀█ █▄█ ░█░ █▄█ █░█ █    ● 在线", lines.get(8).substring(35));
-        assertEquals(2, lines.stream().filter(line -> line.length() > 32).count());
+        for (int i = 0; i < BANNER_LINES.length; i++) {
+            assertEquals(BANNER_LINES[i], lines.get(4 + i).substring(35));
+        }
+        assertEquals(7, lines.stream().filter(line -> line.length() > 32).count());
     }
 
     @Test
