@@ -63,21 +63,15 @@ final class TerminalAnimation {
         return interactive ? "\u001B[" + codes + "m" + text + RESET : text;
     }
 
-    void banner(String workspace, String model) throws InterruptedException, IOException {
+    void banner() throws InterruptedException, IOException {
         String title = "Aoyuki · AgentScope Coding Agent";
         if (!interactive) {
             out.println(title);
             return;
         }
         String[] info = {
-            style("1;96", title),
-            style("32", "✓ 已就绪"),
-            "",
-            "工作区  " + workspace,
-            "模型    " + model,
-            "",
-            style("36", "review <pr_url>") + "  审 PR",
-            style("36", "/exit") + "  退出"
+            style("38;5;111", "▄▀█ █▀█ █▄█ █░█ █▄▀ █    ✦ 苍雪 · Coding Agent"),
+            style("38;5;111", "█▀█ █▄█ ░█░ █▄█ █░█ █    ● 在线")
         };
         if (sixel) {
             for (int i = 0; i < idleFrames.length; i++) {

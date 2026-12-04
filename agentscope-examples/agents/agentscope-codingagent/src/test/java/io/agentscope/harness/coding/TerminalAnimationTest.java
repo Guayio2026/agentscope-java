@@ -41,10 +41,14 @@ class TerminalAnimationTest {
         var terminal =
                 new TerminalAnimation(
                         new PrintStream(bytes, true, StandardCharsets.UTF_8), true, true);
-        terminal.banner("workspace", "model");
+        terminal.banner();
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertTrue(output.contains("\033P0;0;0q\"1;1;240;240"));
-        assertTrue(output.indexOf("\033\\") < output.indexOf("Aoyuki · AgentScope Coding Agent"));
+        assertTrue(
+                output.contains(
+                        "\0338\033[6B\033[34G\033[38;5;111m▄▀█ █▀█ █▄█ █░█ █▄▀ █    ✦ 苍雪 · Coding"
+                            + " Agent\033[0m\r\n"
+                            + "\033[34G\033[38;5;111m█▀█ █▄█ ░█░ █▄█ █░█ █    ● 在线\033[0m\r\n"));
         String firstFrame = output.substring(output.indexOf("\033P"), output.indexOf("\033\\") + 2);
         String restore = "\0337\033[H" + firstFrame + "\0338";
         assertTrue(output.endsWith(restore));
@@ -98,7 +102,7 @@ class TerminalAnimationTest {
         var bytes = new ByteArrayOutputStream();
         var terminal =
                 new TerminalAnimation(new PrintStream(bytes, true, StandardCharsets.UTF_8), false);
-        terminal.banner("workspace", "model");
+        terminal.banner();
         terminal.startThinking().run();
         assertEquals(
                 "Aoyuki · AgentScope Coding Agent" + System.lineSeparator(),
@@ -111,7 +115,7 @@ class TerminalAnimationTest {
         var terminal =
                 new TerminalAnimation(
                         new PrintStream(bytes, true, StandardCharsets.UTF_8), true, false);
-        terminal.banner("/tmp/项目", "test-model");
+        terminal.banner();
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertTrue(output.contains("\u001B[38;2;"));
         assertTrue(output.contains("\u001B[48;2;"));
@@ -120,12 +124,9 @@ class TerminalAnimationTest {
         assertTrue(output.contains("\u001B[0m "));
         var lines = output.replaceAll("\u001B\\[[0-9;]*m", "").lines().toList();
         assertEquals(16, lines.size());
-        assertEquals("Aoyuki · AgentScope Coding Agent", lines.get(4).substring(35));
-        assertEquals("✓ 已就绪", lines.get(5).substring(35));
-        assertTrue(lines.get(7).endsWith("/tmp/项目"));
-        assertTrue(lines.get(8).endsWith("test-model"));
-        assertEquals("review <pr_url>  审 PR", lines.get(10).substring(35));
-        assertEquals("/exit  退出", lines.get(11).substring(35));
+        assertEquals("▄▀█ █▀█ █▄█ █░█ █▄▀ █    ✦ 苍雪 · Coding Agent", lines.get(7).substring(35));
+        assertEquals("█▀█ █▄█ ░█░ █▄█ █░█ █    ● 在线", lines.get(8).substring(35));
+        assertEquals(2, lines.stream().filter(line -> line.length() > 32).count());
     }
 
     @Test

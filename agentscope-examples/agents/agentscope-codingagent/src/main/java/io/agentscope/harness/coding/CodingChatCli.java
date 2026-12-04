@@ -15,16 +15,19 @@
  */
 package io.agentscope.harness.coding;
 
-import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.event.AgentEvent;
+import io.agentscope.core.event.AgentResultEvent;
+import io.agentscope.core.event.TextBlockDeltaEvent;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.gateway.channel.chatui.ChatUiChannel;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.stream.Collectors;
+import java.util.Objects;
+import reactor.core.publisher.Flux;
 
 /**
  * Local CLI entry point for the Coding Agent.
@@ -77,9 +80,7 @@ public class CodingChatCli {
 
         ChatUiChannel chat = bootstrap.chatUiChannel();
 
-        terminal.banner(
-                CodingBootstrap.DEFAULT_WORKSPACE_ROOT.toString(),
-                io.agentscope.harness.coding.agent.CodingAgentFactory.resolveModelId());
+        terminal.banner();
 
         try (BufferedReader reader =
                 new BufferedReader(
@@ -121,17 +122,12 @@ public class CodingChatCli {
                 }
 
                 try {
-                    Msg reply = send(chat, line, terminal);
-                    if (reply != null) {
-                        String text =
-                                reply.getContent().stream()
-                                        .filter(b -> b instanceof TextBlock)
-                                        .map(b -> ((TextBlock) b).getText())
-                                        .collect(Collectors.joining("\n"));
-                        System.out.println(
-                                terminal.style("33", "Aoyuki> ")
-                                        + (text.isEmpty() ? "[no text response]" : text));
-                    }
+                    printReply(
+                            chat.sendStream(line),
+                            terminal,
+                            System.out,
+                            terminal.style("33", "Aoyuki> "),
+                            "[no text response]");
                 } catch (Exception e) {
                     System.err.println("[Error] " + e.getMessage());
                 }
@@ -152,15 +148,12 @@ public class CodingChatCli {
         String reviewPrompt =
                 "Please review the following pull request and provide detailed feedback: " + prUrl;
         try {
-            Msg reply = send(chat, reviewPrompt, terminal);
-            if (reply != null) {
-                String text =
-                        reply.getContent().stream()
-                                .filter(b -> b instanceof TextBlock)
-                                .map(b -> ((TextBlock) b).getText())
-                                .collect(Collectors.joining("\n"));
-                System.out.println(text.isEmpty() ? "[no reviewer response]" : text);
-            }
+            printReply(
+                    chat.sendStream(reviewPrompt),
+                    terminal,
+                    System.out,
+                    "",
+                    "[no reviewer response]");
         } catch (Exception e) {
             System.err.println("[Error] Reviewer dispatch failed: " + e.getMessage());
         }
@@ -171,12 +164,51 @@ public class CodingChatCli {
         return io.agentscope.harness.coding.agent.CodingAgentFactory.buildModel();
     }
 
-    private static Msg send(ChatUiChannel chat, String prompt, TerminalAnimation terminal) {
+    static void printReply(
+            Flux<AgentEvent> events,
+            TerminalAnimation terminal,
+            PrintStream out,
+            String prefix,
+            String emptyReply) {
         Runnable stop = terminal.startThinking();
-        try {
-            return chat.send(prompt).block();
+        boolean printed = false;
+        String lastBlock = null;
+        String lastReply = null;
+        try (var stream = events.toStream(1)) {
+            var iterator = stream.iterator();
+            while (iterator.hasNext()) {
+                AgentEvent event = iterator.next();
+                if (event.getSource() != null) continue;
+                String text;
+                if (event instanceof TextBlockDeltaEvent delta) {
+                    text = delta.getDelta();
+                    if (text == null || text.isEmpty()) continue;
+                    if (printed
+                            && (!Objects.equals(lastBlock, delta.getBlockId())
+                                    || !Objects.equals(lastReply, delta.getReplyId()))) {
+                        out.println();
+                    }
+                    lastBlock = delta.getBlockId();
+                    lastReply = delta.getReplyId();
+                } else if (!printed
+                        && event instanceof AgentResultEvent result
+                        && result.getResult() != null) {
+                    text = result.getResult().getTextContent();
+                    if (text.isEmpty()) text = emptyReply;
+                } else {
+                    continue;
+                }
+                if (!printed) {
+                    stop.run();
+                    printed = true;
+                    out.print(prefix);
+                }
+                out.print(text);
+                out.flush();
+            }
         } finally {
-            stop.run();
+            if (printed) out.println();
+            else stop.run();
         }
     }
 }
