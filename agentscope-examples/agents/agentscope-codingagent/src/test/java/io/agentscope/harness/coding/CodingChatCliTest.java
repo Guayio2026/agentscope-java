@@ -16,25 +16,36 @@
 package io.agentscope.harness.coding;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.AgentResultEvent;
-import io.agentscope.core.event.TextBlockDeltaEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.model.ChatResponse;
+import io.agentscope.core.model.Model;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 class CodingChatCliTest {
     @Test
-    void firstDeltaIsFlushedBeforeCompletionAndResultIsPrintedOnce() throws Exception {
+    void firstDeltaIsFlushedBeforeCompletionAndResultIsPrintedOnce(@TempDir Path cwd)
+            throws Exception {
         var bytes = new ByteArrayOutputStream();
         var firstFlush = new CountDownLatch(1);
         var out =
@@ -45,24 +56,34 @@ class CodingChatCliTest {
                         firstFlush.countDown();
                     }
                 };
-        Sinks.Many<AgentEvent> events = Sinks.many().unicast().onBackpressureBuffer();
+        Sinks.Many<ChatResponse> chunks = Sinks.many().unicast().onBackpressureBuffer();
+        Model model = mock(Model.class);
+        when(model.getModelName()).thenReturn("mock");
+        when(model.stream(anyList(), any(), any())).thenReturn(chunks.asFlux());
+        Path config =
+                Files.writeString(
+                        cwd.resolve("agentscope.json"),
+                        """
+                        {"main":"main","agents":{"main":{"workspace":"workspace"}}}
+                        """);
+        CodingBootstrap bootstrap =
+                CodingBootstrap.builder().configPath(config).cwd(cwd).model(model).build();
         var rendering =
                 CompletableFuture.runAsync(
                         () ->
                                 CodingChatCli.printReply(
-                                        events.asFlux(),
+                                        bootstrap.chatUiChannel().sendStream("hello"),
                                         new TerminalAnimation(out, false),
                                         out,
                                         "> ",
                                         "empty"));
         try {
-            events.tryEmitNext(new TextBlockDeltaEvent("r", "b", "苍")).orThrow();
-            org.junit.jupiter.api.Assertions.assertTrue(firstFlush.await(5, TimeUnit.SECONDS));
+            chunks.tryEmitNext(chunk("苍")).orThrow();
+            org.junit.jupiter.api.Assertions.assertTrue(firstFlush.await(30, TimeUnit.SECONDS));
             assertEquals("> 苍", bytes.toString(StandardCharsets.UTF_8));
-            events.tryEmitNext(new TextBlockDeltaEvent("r", "b", "雪")).orThrow();
-            events.tryEmitNext(result("苍雪")).orThrow();
+            chunks.tryEmitNext(chunk("雪")).orThrow();
         } finally {
-            events.tryEmitComplete().orThrow();
+            chunks.tryEmitComplete().orThrow();
         }
         rendering.get(5, TimeUnit.SECONDS);
         assertEquals("> 苍雪" + System.lineSeparator(), bytes.toString(StandardCharsets.UTF_8));
@@ -75,6 +96,11 @@ class CodingChatCliTest {
         CodingChatCli.printReply(
                 Flux.just(result("完成")), new TerminalAnimation(out, false), out, "> ", "empty");
         assertEquals("> 完成" + System.lineSeparator(), bytes.toString(StandardCharsets.UTF_8));
+    }
+
+    private static ChatResponse chunk(String text) {
+        return new ChatResponse(
+                "reply", List.of(TextBlock.builder().text(text).build()), null, Map.of(), null);
     }
 
     private static AgentResultEvent result(String text) {

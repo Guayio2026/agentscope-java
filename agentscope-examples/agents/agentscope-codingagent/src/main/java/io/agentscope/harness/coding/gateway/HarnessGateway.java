@@ -16,6 +16,7 @@
 package io.agentscope.harness.coding.gateway;
 
 import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.harness.agent.HarnessAgent;
@@ -26,6 +27,7 @@ import io.agentscope.harness.agent.gateway.MsgContext;
 import io.agentscope.harness.agent.gateway.SessionTurnGate;
 import io.agentscope.harness.agent.gateway.TurnBusyException;
 import io.agentscope.harness.agent.gateway.TurnLease;
+import io.agentscope.harness.agent.gateway.channel.InboundMessage;
 import io.agentscope.harness.agent.gateway.channel.OutboundAddress;
 import io.agentscope.harness.coding.session.PendingCompletion;
 import io.agentscope.harness.coding.session.SessionAgentManager;
@@ -41,9 +43,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
+import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -228,13 +233,36 @@ public final class HarnessGateway implements Gateway {
      */
     @Override
     public Mono<Msg> run(MsgContext context, List<Msg> messages, OutboundAddress outboundAddress) {
+        return runTurn(context, outboundAddress, null, (agent, rtc) -> agent.call(messages, rtc))
+                .singleOrEmpty();
+    }
+
+    @Override
+    public Flux<AgentEvent> runStream(
+            MsgContext context,
+            List<Msg> messages,
+            OutboundAddress outboundAddress,
+            RuntimeContext callerContext,
+            InboundMessage inboundMessage) {
+        return runTurn(
+                context,
+                outboundAddress,
+                callerContext,
+                (agent, rtc) -> agent.streamEvents(messages, rtc));
+    }
+
+    private <T> Flux<T> runTurn(
+            MsgContext context,
+            OutboundAddress outboundAddress,
+            RuntimeContext callerContext,
+            BiFunction<HarnessAgent, RuntimeContext, Publisher<T>> turn) {
         MsgContext ctx = context != null ? context : MsgContext.defaultContext();
         String gateKey = ctx.canonicalKey();
 
         String requestedAgentId = ctx.extra() != null ? (String) ctx.extra().get("agentId") : null;
         HarnessAgent ha = resolveAgent(requestedAgentId);
         if (ha == null) {
-            return Mono.error(
+            return Flux.error(
                     new IllegalStateException(
                             "HarnessGateway.bindMainAgent must be called before run(...)"));
         }
@@ -251,7 +279,7 @@ public final class HarnessGateway implements Gateway {
         }
 
         RuntimeContext.Builder rtcBuilder =
-                RuntimeContext.builder()
+                RuntimeContext.builder(callerContext)
                         .sessionId(sessionId)
                         .put("msgContext", ctx)
                         .put("sessionKey", sessionKey);
@@ -259,7 +287,7 @@ public final class HarnessGateway implements Gateway {
             rtcBuilder.userId(ctx.userId());
         }
         RuntimeContext runtimeContext = rtcBuilder.build();
-        return withGatedTurn(gateKey, () -> ha.call(messages, runtimeContext));
+        return withGatedTurn(gateKey, () -> turn.apply(ha, runtimeContext));
     }
 
     /**
@@ -465,27 +493,12 @@ public final class HarnessGateway implements Gateway {
         return (id != null && !id.isBlank()) ? id : "main";
     }
 
-    private Mono<Msg> withGatedTurn(String gateKey, Supplier<Mono<Msg>> turn) {
-        AtomicReference<TurnLease> leaseRef = new AtomicReference<>();
-        return Mono.defer(
-                        () -> {
-                            try {
-                                leaseRef.set(sessionTurnGate.acquire(gateKey));
-                            } catch (TurnBusyException e) {
-                                return Mono.empty();
-                            } catch (InterruptedException e) {
-                                Thread.currentThread().interrupt();
-                                return Mono.error(new IllegalStateException(e));
-                            }
-                            return turn.get();
-                        })
-                .doFinally(
-                        sig -> {
-                            TurnLease lease = leaseRef.get();
-                            if (lease != null) {
-                                lease.close();
-                            }
-                        })
+    private <T> Flux<T> withGatedTurn(String gateKey, Supplier<Publisher<T>> turn) {
+        return Flux.using(
+                        () -> sessionTurnGate.acquire(gateKey),
+                        lease -> Flux.from(turn.get()),
+                        TurnLease::close)
+                .onErrorResume(TurnBusyException.class, e -> Flux.empty())
                 .subscribeOn(Schedulers.boundedElastic());
     }
 }
