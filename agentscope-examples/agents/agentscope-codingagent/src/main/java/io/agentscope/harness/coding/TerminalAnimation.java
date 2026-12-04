@@ -35,8 +35,6 @@ final class TerminalAnimation {
 
     private final boolean sixel;
     private final String[] idleFrames = new String[6];
-    static final java.util.List<Integer> IDLE_SEQUENCE = java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5);
-    private boolean bannerFresh;
 
     TerminalAnimation(PrintStream out, boolean interactive) {
         this(out, interactive, supportsSixel(System.getenv()));
@@ -104,7 +102,6 @@ final class TerminalAnimation {
                 drawAvatar(greetFrames[i]);
                 out.flush();
             }
-            bannerFresh = true;
             return;
         }
         BufferedImage logo = ImageIO.read(TerminalAnimation.class.getResource("logo.png"));
@@ -184,26 +181,18 @@ final class TerminalAnimation {
             return () -> {};
         }
         long start = System.nanoTime();
-        boolean animateAvatar = sixel && bannerFresh;
-        bannerFresh = false;
         Thread thread =
                 new Thread(
                         () -> {
-                            int tick = 0;
                             try {
                                 while (!Thread.currentThread().isInterrupted()) {
-                                    if (animateAvatar && tick % 3 == 0) {
-                                        drawAvatar(IDLE_SEQUENCE.get(tick / 3));
-                                    }
                                     out.print(frame((System.nanoTime() - start) / 1_000_000));
                                     out.flush();
-                                    tick = (tick + 1) % (3 * IDLE_SEQUENCE.size());
                                     Thread.sleep(100);
                                 }
                             } catch (InterruptedException done) {
                                 // The caller is ready to print the response.
                             } finally {
-                                if (animateAvatar) drawAvatar(0);
                                 out.print(CLEAR);
                                 out.flush();
                             }

@@ -66,33 +66,32 @@ class TerminalAnimationTest {
         assertTrue(output.contains(expected));
         String firstFrame = output.substring(output.indexOf("\033P"), output.indexOf("\033\\") + 2);
         String restore = "\0337\033[H" + firstFrame + "\0338";
-        assertTrue(output.endsWith(restore));
+        StringBuilder greeting = new StringBuilder();
+        for (int i = 1; i < 6; i++) {
+            var image =
+                    javax.imageio.ImageIO.read(
+                            TerminalAnimation.class.getResource("logo-" + i + ".png"));
+            greeting.append("\0337\033[H").append(SixelEncoder.encode(image)).append("\0338");
+        }
+        assertTrue(output.endsWith(greeting.append(restore).toString()));
         bytes.reset();
         Runnable stop = terminal.startThinking();
         try {
-            String secondFrame =
-                    SixelEncoder.encode(
-                            javax.imageio.ImageIO.read(
-                                    TerminalAnimation.class.getResource("logo-1.png")));
             long deadline = System.nanoTime() + 5_000_000_000L;
-            while (!bytes.toString(StandardCharsets.UTF_8).contains(secondFrame)
-                    && System.nanoTime() < deadline) {
-                Thread.sleep(50);
+            while (bytes.size() == 0 && System.nanoTime() < deadline) {
+                Thread.sleep(10);
             }
-            assertTrue(bytes.toString(StandardCharsets.UTF_8).contains(secondFrame));
         } finally {
             stop.run();
         }
-        assertTrue(
-                bytes.toString(StandardCharsets.UTF_8).endsWith(restore + TerminalAnimation.CLEAR));
-        bytes.reset();
-        terminal.startThinking().run();
-        org.junit.jupiter.api.Assertions.assertFalse(
-                bytes.toString(StandardCharsets.UTF_8).contains("\033P"));
+        String thinking = bytes.toString(StandardCharsets.UTF_8);
+        assertTrue(thinking.contains("s)"));
+        assertTrue(thinking.endsWith(TerminalAnimation.CLEAR));
+        org.junit.jupiter.api.Assertions.assertFalse(thinking.contains("\033P"));
     }
 
     @Test
-    void idleFramesShareCanvasAndFollowBlinkCadence() throws Exception {
+    void greetingFramesShareCanvas() throws Exception {
         for (int i = 0; i < 6; i++) {
             var frame =
                     javax.imageio.ImageIO.read(
@@ -102,7 +101,6 @@ class TerminalAnimationTest {
             assertEquals(0, frame.getRGB(0, 0) >>> 24);
             assertEquals(255, frame.getRGB(120, 120) >>> 24);
         }
-        assertEquals(java.util.List.of(0, 1, 0, 1, 2, 3, 4, 5), TerminalAnimation.IDLE_SEQUENCE);
     }
 
     @Test
