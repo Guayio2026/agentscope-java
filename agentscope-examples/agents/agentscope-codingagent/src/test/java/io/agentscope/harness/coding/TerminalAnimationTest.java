@@ -40,8 +40,11 @@ class TerminalAnimationTest {
                 new java.awt.image.BufferedImage(6, 7, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         for (int x = 1; x < 6; x++) image.setRGB(x, 0, 0xffff0000);
         image.setRGB(0, 6, 0xffff0000);
+        image.setRGB(1, 6, 0x7f00ff00);
+        image.setRGB(2, 6, 0x0000ff00);
+        image.setRGB(1, 0, 0x80ff0000);
         assertEquals(
-                "\033P0;0;0q\"1;1;6;7#0;2;100;0;0#1;2;6;6;9#0?!5@$#1~!5}-#0@$#1?!5@\033\\",
+                "\033P0;0;0q\"1;1;6;7#0;2;5;5;5#1;2;100;0;0#0~!5}$#1?!5@-#0?!5@$#1@\033\\",
                 SixelEncoder.encode(image));
     }
 

@@ -35,9 +35,8 @@ final class SixelEncoder {
             if ((pixel >>> 24) >= 128) samples[count++] = pixel & 0xffffff;
         }
         List<Integer> palette = new ArrayList<>();
+        palette.add(0x0c0c0c); // Reserve register 0 for the opaque raster background.
         if (count > 0) split(samples, 0, count, 7, palette);
-        int background = palette.size();
-        palette.add(0x101018);
         StringBuilder data = new StringBuilder("\033P0;0;0q\"1;1;").append(w).append(';').append(h);
         for (int i = 0; i < palette.size(); i++) {
             data.append('#').append(i).append(";2");
@@ -49,7 +48,7 @@ final class SixelEncoder {
             int rgb = pixels[i];
             pixels[i] =
                     (rgb >>> 24) < 128
-                            ? background
+                            ? 0
                             : cache.computeIfAbsent(rgb & 0xffffff, c -> nearest(c, palette));
         }
         for (int y = 0; y < h; y += 6) {
