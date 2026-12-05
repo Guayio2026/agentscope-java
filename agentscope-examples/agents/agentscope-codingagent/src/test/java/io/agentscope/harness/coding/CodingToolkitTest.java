@@ -36,9 +36,11 @@ class CodingToolkitTest {
                         .workspace(workspace)
                         .model(mock(Model.class))
                         .toolkit(toolkit)
+                        .disableWebTools()
                         .build();
 
         assertNotNull(agent.getToolkit().getTool("web_search"));
+        assertNotNull(agent.getToolkit().getTool("web_fetch"));
         assertNotNull(agent.getToolkit().getTool("fetch_url"));
     }
 }

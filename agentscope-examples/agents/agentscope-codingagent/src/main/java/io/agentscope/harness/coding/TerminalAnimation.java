@@ -20,41 +20,125 @@ import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
 import javax.imageio.ImageIO;
 
 final class TerminalAnimation {
-    static final String CLEAR = "\r\u001B[2K";
     private static final String RESET = "\u001B[0m";
-    private static final String STARS = "✶✳✢✻✽✦";
+    static final String CLEAR = RESET + "\r\u001B[2K";
+    private static final String STARS = "✶✢✻✽✦✧";
     private static final int[] COLORS = {51, 81, 111, 141, 177, 135};
-    private static final String[] STATES = {"思考中", "梳理思路中", "检索工具中", "组织回答中"};
+    private String status;
+    private long started;
     private final PrintStream out;
     private final boolean interactive;
 
     private final boolean sixel;
-    private final String[] idleFrames = new String[6];
+    private final String spinner;
+    private String[] avatars;
+    private int avatarIndex;
 
-    TerminalAnimation(PrintStream out, boolean interactive) {
-        this(out, interactive, supportsSixel(System.getenv()));
+    static boolean isInteractive() throws InterruptedException {
+        if (System.console() != null) return true;
+        if (!System.getProperty("os.name").startsWith("Windows")
+                || System.getenv().getOrDefault("WT_SESSION", "").isBlank()) return false;
+        // WT_SESSION also survives output redirection. Inspect the inherited stdout handle.
+        String root = System.getenv("SystemRoot");
+        if (root == null) return false;
+        try {
+            return new ProcessBuilder(
+                                    Path.of(
+                                                    root,
+                                                    "System32",
+                                                    "WindowsPowerShell",
+                                                    "v1.0",
+                                                    "powershell.exe")
+                                            .toString(),
+                                    "-NoProfile",
+                                    "-NonInteractive",
+                                    "-Command",
+                                    "if ([Console]::IsOutputRedirected) { exit 1 } else { exit 0 }")
+                            .inheritIO()
+                            .start()
+                            .waitFor()
+                    == 0;
+        } catch (IOException unavailable) {
+            return false;
+        }
     }
 
-    static boolean supportsSixel(Map<String, String> env) {
+    // Windows can expose different input and output code pages. The JVM may report
+    // GBK for stdout even when the attached console expects UTF-8.
+    static PrintStream consoleOutput(boolean interactive) throws InterruptedException {
+        if (!interactive || !System.getProperty("os.name").startsWith("Windows")) return System.out;
+        String root = System.getenv("SystemRoot");
+        if (root == null) return System.out;
+        try {
+            int codePage =
+                    new ProcessBuilder(
+                                    Path.of(
+                                                    root,
+                                                    "System32",
+                                                    "WindowsPowerShell",
+                                                    "v1.0",
+                                                    "powershell.exe")
+                                            .toString(),
+                                    "-NoProfile",
+                                    "-NonInteractive",
+                                    "-Command",
+                                    "exit ([Console]::OutputEncoding.CodePage)")
+                            .inheritIO()
+                            .start()
+                            .waitFor();
+            return consoleOutput(System.out, codePage);
+        } catch (IOException unavailable) {
+            return System.out;
+        }
+    }
+
+    static PrintStream consoleOutput(PrintStream out, int codePage) {
+        return codePage == 65001 ? new PrintStream(out, true, StandardCharsets.UTF_8) : out;
+    }
+
+    static String spinnerFor(Charset charset) {
+        return charset.newEncoder().canEncode(STARS) ? STARS : "|/-\\";
+    }
+
+    TerminalAnimation(PrintStream out, boolean interactive) {
+        this(
+                out,
+                interactive,
+                supportsSixel(
+                        System.getenv(), System.getProperty("os.name").startsWith("Windows")));
+    }
+
+    static boolean supportsSixel(Map<String, String> env, boolean windows) {
         String term = env.getOrDefault("TERM", "");
         if ("true".equalsIgnoreCase(env.get("AGENTSCOPE_CLI_SIXEL"))) return true;
-        if (term.equals("dumb") || env.containsKey("TMUX") || term.startsWith("screen"))
+        if (!env.getOrDefault("WT_SESSION", "").isBlank()) return true;
+        if (windows || term.equals("dumb") || env.containsKey("TMUX") || term.startsWith("screen"))
             return false;
-        return !env.getOrDefault("WT_SESSION", "").isBlank()
-                || term.contains("sixel")
-                || term.equals("mlterm")
-                || term.equals("yaft-256color");
+        return term.contains("sixel") || term.equals("mlterm") || term.equals("yaft-256color");
     }
 
     TerminalAnimation(PrintStream out, boolean interactive, boolean sixel) {
         this.sixel = sixel;
         this.out = out;
         this.interactive = interactive;
+        this.spinner =
+                out == System.out
+                        ? spinnerFor(
+                                Charset.forName(
+                                        System.getProperty(
+                                                "stdout.encoding",
+                                                System.getProperty(
+                                                        "sun.stdout.encoding",
+                                                        Charset.defaultCharset().name()))))
+                        : STARS;
     }
 
     String style(String codes, String text) {
@@ -77,31 +161,31 @@ final class TerminalAnimation {
             style("38;5;111", "✦ 苍雪   ● 在线")
         };
         if (sixel) {
-            for (int i = 0; i < idleFrames.length; i++) {
-                BufferedImage frame =
-                        ImageIO.read(TerminalAnimation.class.getResource("logo-" + i + ".png"));
-                idleFrames[i] = SixelEncoder.encode(frame);
-            }
-            // Fixed origin for redraws, including when the input wraps onto another line.
-            int rows = 15;
-            int column = 34;
-            out.print("\033[2J\033[H\0337");
-            out.print(idleFrames[0]);
-            out.print("\0338\033[" + ((rows - info.length) / 2) + "B");
-            for (String line : info) {
-                out.print("\033[" + column + "G" + line + "\r\n");
-            }
-            out.print("\r\n".repeat(rows - (rows - info.length) / 2 - info.length));
-            out.flush();
-            int[] greetFrames = {1, 2, 3, 4, 5, 0};
-            int[] greetDelays = {260, 140, 320, 140, 520, 0};
-            for (int i = 0; i < greetFrames.length; i++) {
-                if (greetDelays[i] > 0) {
-                    Thread.sleep(greetDelays[i]);
+            if (avatars == null) {
+                String[] frames = new String[6];
+                for (int i = 0; i < frames.length; i++) {
+                    frames[i] =
+                            SixelEncoder.encode(
+                                    ImageIO.read(
+                                            TerminalAnimation.class.getResource(
+                                                    "logo-" + i + ".png")));
                 }
-                drawAvatar(greetFrames[i]);
-                out.flush();
+                avatars = frames;
+                // Release the scrolling region when the CLI exits.
+                Runtime.getRuntime()
+                        .addShutdownHook(
+                                new Thread(
+                                        () -> {
+                                            out.print("\0337\033[r\0338");
+                                            out.flush();
+                                        }));
             }
+            avatarIndex = 0;
+            out.print("\033[2J\033[H" + avatars[0]);
+            out.print("\033[7;34H" + style("38;5;111", "▄▀█ █▀█ █▄█ █ █ █▄▀ █"));
+            out.print("\033[8;34H" + style("38;5;111", "█▀█ █▄█  █  █▄█ █ █ █"));
+            out.print("\033[16;r\033[16;1H");
+            out.flush();
             return;
         }
         BufferedImage logo = ImageIO.read(TerminalAnimation.class.getResource("logo.png"));
@@ -113,24 +197,15 @@ final class TerminalAnimation {
         int rows = logo.getHeight() / 2;
         int top = (rows - info.length) / 2;
         for (int row = 0; row < rows; row++) {
-            StringBuilder line = new StringBuilder();
+            StringBuilder line = new StringBuilder(RESET);
             for (int x = 0; x < logo.getWidth(); x++) {
                 int upper = logo.getRGB(x, row * 2);
                 int lower = logo.getRGB(x, row * 2 + 1);
-                boolean hasUpper = (upper >>> 24) != 0;
-                boolean hasLower = (lower >>> 24) != 0;
-                if (!hasUpper || !hasLower) {
-                    line.append(RESET);
-                }
-                if (hasUpper) {
-                    color(line, 38, upper);
-                    if (hasLower) {
-                        color(line, 48, lower);
-                    }
-                    line.append('▀');
-                } else if (hasLower) {
-                    color(line, 38, lower);
-                    line.append('▄');
+                boolean hasUpper = (upper >>> 24) >= 128;
+                boolean hasLower = (lower >>> 24) >= 128;
+                if (hasUpper || hasLower) {
+                    color(line, 38, hasUpper ? upper : lower);
+                    line.append(hasUpper && hasLower ? '█' : hasUpper ? '▀' : '▄');
                 } else {
                     line.append(' ');
                 }
@@ -141,9 +216,6 @@ final class TerminalAnimation {
             }
             out.println(line);
             out.flush();
-            if (row + 1 < rows) {
-                Thread.sleep(22);
-            }
         }
     }
 
@@ -159,15 +231,19 @@ final class TerminalAnimation {
                 .append('m');
     }
 
-    static String frame(long millis) {
-        int i = (int) (millis / 100 % STARS.length());
+    static String frame(long millis, String status) {
+        return frame(millis, status, STARS);
+    }
+
+    private static String frame(long millis, String status, String spinner) {
+        int i = (int) (millis / 100 % spinner.length());
         return CLEAR
                 + "\u001B[38;5;"
-                + COLORS[i]
+                + COLORS[i % COLORS.length]
                 + "m"
-                + STARS.charAt(i)
+                + spinner.charAt(i)
                 + " "
-                + STATES[(int) (millis / 1500 % STATES.length)]
+                + status
                 + RESET
                 + String.format(Locale.ROOT, " (%d.%ds)", millis / 1000, millis / 100 % 10);
     }
@@ -180,19 +256,21 @@ final class TerminalAnimation {
         if (!interactive) {
             return () -> {};
         }
-        long start = System.nanoTime();
+        started = System.nanoTime();
+        status = "等待模型响应";
+        renderStatus();
         Thread thread =
                 new Thread(
                         () -> {
                             try {
                                 while (!Thread.currentThread().isInterrupted()) {
-                                    out.print(frame((System.nanoTime() - start) / 1_000_000));
-                                    out.flush();
                                     Thread.sleep(100);
+                                    renderStatus();
                                 }
                             } catch (InterruptedException done) {
                                 // The caller is ready to print the response.
                             } finally {
+                                drawAvatar(0);
                                 out.print(CLEAR);
                                 out.flush();
                             }
@@ -203,8 +281,29 @@ final class TerminalAnimation {
         return () -> stop(thread);
     }
 
-    private void drawAvatar(int index) {
-        out.print("\0337\033[H" + idleFrames[index] + "\0338");
+    synchronized void updateStatus(String next) {
+        if (interactive && !next.equals(status)) {
+            status = next;
+            renderStatus();
+        }
+    }
+
+    private synchronized void renderStatus() {
+        long millis = (System.nanoTime() - started) / 1_000_000;
+        if (avatars != null) drawAvatar((int) (millis / 300 % avatars.length));
+        out.print(frame(millis, status, spinner));
+        out.flush();
+    }
+
+    private synchronized void drawAvatar(int index) {
+        if (avatars == null || index == avatarIndex) return;
+        out.print("\0337");
+        // Clear only the avatar cells so transparent pixels leave no trails.
+        for (int row = 1; row <= 15; row++) {
+            out.print("\033[" + row + ";1H\033[33X");
+        }
+        out.print("\033[H" + avatars[index] + "\0338");
+        avatarIndex = index;
     }
 
     private static void stop(Thread thread) {

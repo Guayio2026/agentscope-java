@@ -18,6 +18,9 @@ package io.agentscope.harness.coding;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.event.TextBlockDeltaEvent;
+import io.agentscope.core.event.ThinkingBlockDeltaEvent;
+import io.agentscope.core.event.ToolCallStartEvent;
+import io.agentscope.core.event.ToolResultEndEvent;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.gateway.channel.chatui.ChatUiChannel;
@@ -57,7 +60,9 @@ import reactor.core.publisher.Flux;
 public class CodingChatCli {
 
     public static void main(String[] args) throws Exception {
-        TerminalAnimation terminal = new TerminalAnimation(System.out, System.console() != null);
+        boolean interactive = TerminalAnimation.isInteractive();
+        PrintStream out = TerminalAnimation.consoleOutput(interactive);
+        TerminalAnimation terminal = new TerminalAnimation(out, interactive);
 
         Path cwd = Paths.get(System.getProperty("user.dir"));
         Model model = buildModel();
@@ -92,8 +97,8 @@ public class CodingChatCli {
             boolean firstPrompt = true;
             String line;
             while (true) {
-                System.out.print(terminal.style("1;96", "You> "));
-                System.out.flush();
+                out.print(terminal.style("1;96", "You> "));
+                out.flush();
                 if (firstPrompt) {
                     Runnable stopIdle = terminal.startIdle();
                     try {
@@ -108,7 +113,7 @@ public class CodingChatCli {
                 if (line == null
                         || line.equalsIgnoreCase("/exit")
                         || line.equalsIgnoreCase("/quit")) {
-                    System.out.println("Goodbye.");
+                    out.println("Goodbye.");
                     break;
                 }
                 if (line.isBlank()) {
@@ -117,21 +122,22 @@ public class CodingChatCli {
 
                 if (line.startsWith("review ")) {
                     String prUrl = line.substring("review ".length()).trim();
-                    dispatchReviewer(chat, prUrl, terminal);
+                    dispatchReviewer(out, chat, prUrl, terminal);
                     continue;
                 }
 
+                String input = line;
                 try {
                     printReply(
-                            chat.sendStream(line),
+                            Flux.defer(() -> chat.sendStream(input)),
                             terminal,
-                            System.out,
+                            out,
                             terminal.style("33", "Aoyuki> "),
                             "[no text response]");
                 } catch (Exception e) {
                     System.err.println("[Error] " + e.getMessage());
                 }
-                System.out.println();
+                out.println();
             }
         }
 
@@ -139,25 +145,25 @@ public class CodingChatCli {
     }
 
     private static void dispatchReviewer(
-            ChatUiChannel chat, String prUrl, TerminalAnimation terminal) {
+            PrintStream out, ChatUiChannel chat, String prUrl, TerminalAnimation terminal) {
         if (prUrl.isBlank()) {
             System.err.println("[Error] Usage: review <pr_url>");
             return;
         }
-        System.out.println(terminal.style("33", "Reviewer> ") + "Triggering review of: " + prUrl);
+        out.println(terminal.style("33", "Reviewer> ") + "Triggering review of: " + prUrl);
         String reviewPrompt =
                 "Please review the following pull request and provide detailed feedback: " + prUrl;
         try {
             printReply(
-                    chat.sendStream(reviewPrompt),
+                    Flux.defer(() -> chat.sendStream(reviewPrompt)),
                     terminal,
-                    System.out,
+                    out,
                     "",
                     "[no reviewer response]");
         } catch (Exception e) {
             System.err.println("[Error] Reviewer dispatch failed: " + e.getMessage());
         }
-        System.out.println();
+        out.println();
     }
 
     private static Model buildModel() {
@@ -179,6 +185,20 @@ public class CodingChatCli {
             while (iterator.hasNext()) {
                 AgentEvent event = iterator.next();
                 if (event.getSource() != null) continue;
+                if (!printed) {
+                    if (event instanceof ThinkingBlockDeltaEvent) {
+                        terminal.updateStatus("模型思考中");
+                    } else if (event instanceof ToolCallStartEvent tool) {
+                        String name = tool.getToolCallName();
+                        terminal.updateStatus(
+                                "正在调用工具 "
+                                        + (name == null
+                                                ? ""
+                                                : name.replaceAll("[^a-zA-Z0-9_.-]", "")));
+                    } else if (event instanceof ToolResultEndEvent) {
+                        terminal.updateStatus("等待模型回答");
+                    }
+                }
                 String text;
                 if (event instanceof TextBlockDeltaEvent delta) {
                     text = delta.getDelta();

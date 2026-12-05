@@ -35,7 +35,18 @@ class TerminalAnimationTest {
     };
 
     @Test
-    void sixelPaintsBackgroundAndCompressesRuns() {
+    void utf8ConsoleReceivesAllStarsEvenWhenJvmOutputUsesGbk() {
+        var bytes = new ByteArrayOutputStream();
+        var legacy = new PrintStream(bytes, true, java.nio.charset.Charset.forName("GBK"));
+        var out = TerminalAnimation.consoleOutput(legacy, 65001);
+        for (int i = 0; i < 6; i++) out.print(TerminalAnimation.frame(100L * i, "等待模型响应"));
+        String output = bytes.toString(StandardCharsets.UTF_8);
+        for (char star : "✶✢✻✽✦✧".toCharArray()) assertTrue(output.contains(star + " 等待模型响应"));
+        assertEquals(legacy, TerminalAnimation.consoleOutput(legacy, 936));
+    }
+
+    @Test
+    void sixelSkipsTransparentPixelsAndCompressesRuns() {
         var image =
                 new java.awt.image.BufferedImage(6, 7, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         for (int x = 1; x < 6; x++) image.setRGB(x, 0, 0xffff0000);
@@ -44,8 +55,7 @@ class TerminalAnimationTest {
         image.setRGB(2, 6, 0x0000ff00);
         image.setRGB(1, 0, 0x80ff0000);
         assertEquals(
-                "\033P0;0;0q\"1;1;6;7#0;2;5;5;5#1;2;100;0;0#0~!5}$#1?!5@-#0?!5@$#1@\033\\",
-                SixelEncoder.encode(image));
+                "\033P0;1;0q\"1;1;6;7#0;2;100;0;0#0?!5@-#0@\033\\", SixelEncoder.encode(image));
     }
 
     @Test
@@ -56,38 +66,80 @@ class TerminalAnimationTest {
                         new PrintStream(bytes, true, StandardCharsets.UTF_8), true, true);
         terminal.banner();
         String output = bytes.toString(StandardCharsets.UTF_8);
-        assertTrue(output.contains("\033P0;0;0q\"1;1;240;240"));
-        StringBuilder expected = new StringBuilder("\0338\033[4B");
-        for (String line : BANNER_LINES) {
-            expected.append("\033[34G");
-            if (!line.isEmpty()) expected.append("\033[38;5;111m").append(line).append("\033[0m");
-            expected.append("\r\n");
+        assertTrue(output.contains("\033P0;1;0q\"1;1;240;240"));
+        String[] frames = new String[6];
+        for (int i = 0; i < frames.length; i++) {
+            frames[i] =
+                    SixelEncoder.encode(
+                            javax.imageio.ImageIO.read(
+                                    TerminalAnimation.class.getResource("logo-" + i + ".png")));
+            assertTrue(frames[i].startsWith("\033P0;1;0q\"1;1;240;240"));
         }
-        assertTrue(output.contains(expected));
-        String firstFrame = output.substring(output.indexOf("\033P"), output.indexOf("\033\\") + 2);
-        String restore = "\0337\033[H" + firstFrame + "\0338";
-        StringBuilder greeting = new StringBuilder();
-        for (int i = 1; i < 6; i++) {
-            var image =
-                    javax.imageio.ImageIO.read(
-                            TerminalAnimation.class.getResource("logo-" + i + ".png"));
-            greeting.append("\0337\033[H").append(SixelEncoder.encode(image)).append("\0338");
-        }
-        assertTrue(output.endsWith(greeting.append(restore).toString()));
+        assertTrue(output.startsWith("\033[2J\033[H" + frames[0]));
+        assertTrue(output.contains("\033[7;34H\033[38;5;111m▄▀█ █▀█ █▄█ █ █ █▄▀ █"));
+        assertTrue(output.contains("\033[8;34H\033[38;5;111m█▀█ █▄█  █  █▄█ █ █ █"));
+        assertEquals(output.indexOf("\033P"), output.lastIndexOf("\033P"));
         bytes.reset();
         Runnable stop = terminal.startThinking();
         try {
-            long deadline = System.nanoTime() + 5_000_000_000L;
-            while (bytes.size() == 0 && System.nanoTime() < deadline) {
-                Thread.sleep(10);
+            terminal.updateStatus("tool running");
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(6);
+            while (!bytes.toString(StandardCharsets.UTF_8).contains(frames[5])
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(50);
             }
         } finally {
             stop.run();
         }
         String thinking = bytes.toString(StandardCharsets.UTF_8);
-        assertTrue(thinking.contains("s)"));
+        assertTrue(thinking.contains("tool running"));
         assertTrue(thinking.endsWith(TerminalAnimation.CLEAR));
-        org.junit.jupiter.api.Assertions.assertFalse(thinking.contains("\033P"));
+        int position = 0;
+        for (int i : new int[] {1, 2, 3, 4, 5, 0}) {
+            int next = thinking.indexOf("\033[H" + frames[i] + "\0338", position);
+            assertTrue(next >= position, "Missing avatar frame " + i);
+            position = next + frames[i].length();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void inheritedWindowsTerminalSessionWithPipedOutputIsPlain() throws Exception {
+        var probe =
+                new ProcessBuilder(
+                        java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java.exe")
+                                .toString(),
+                        "-cp",
+                        System.getProperty("java.class.path"),
+                        TerminalProbe.class.getName());
+        probe.environment().put("WT_SESSION", "test-session");
+        var child = probe.start();
+        try {
+            assertTrue(child.waitFor(20, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(0, child.exitValue());
+            assertEquals(
+                    "false",
+                    new String(child.getInputStream().readAllBytes(), StandardCharsets.US_ASCII));
+        } finally {
+            child.destroyForcibly();
+        }
+    }
+
+    public static class TerminalProbe {
+        public static void main(String[] args) throws Exception {
+            System.out.print(TerminalAnimation.isInteractive());
+        }
+    }
+
+    @Test
+    void windowsEnablesSixelForTerminalSessionOrExplicitOptIn() {
+        assertTrue(
+                TerminalAnimation.supportsSixel(java.util.Map.of("WT_SESSION", "session"), true));
+        assertTrue(
+                TerminalAnimation.supportsSixel(
+                        java.util.Map.of("AGENTSCOPE_CLI_SIXEL", "true"), true));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                TerminalAnimation.supportsSixel(java.util.Map.of(), true));
     }
 
     @Test
@@ -104,10 +156,44 @@ class TerminalAnimationTest {
     }
 
     @Test
+    void legacyWindowsCodePageKeepsDistinctSpinnerFrames() {
+        assertEquals("✶✢✻✽✦✧", TerminalAnimation.spinnerFor(StandardCharsets.UTF_8));
+        assertEquals(
+                "|/-\\", TerminalAnimation.spinnerFor(java.nio.charset.Charset.forName("GBK")));
+    }
+
+    @Test
+    void timerFlushesRotatedFramesWhileWaiting() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        var rotated = new java.util.concurrent.CountDownLatch(1);
+        var out =
+                new PrintStream(bytes, false, StandardCharsets.UTF_8) {
+                    @Override
+                    public void flush() {
+                        super.flush();
+                        if (bytes.toString(StandardCharsets.UTF_8)
+                                .matches("(?s).*[✢✻✽✦✧] 等待模型响应.*")) {
+                            rotated.countDown();
+                        }
+                    }
+                };
+        Runnable stop = new TerminalAnimation(out, true, true).startThinking();
+        try {
+            assertTrue(rotated.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            stop.run();
+        }
+        String output = bytes.toString(StandardCharsets.UTF_8);
+        assertTrue(output.endsWith(TerminalAnimation.CLEAR));
+        org.junit.jupiter.api.Assertions.assertFalse(output.contains("\033P"));
+    }
+
+    @Test
     void framesRotateAndShowElapsedTenths() {
-        assertTrue(TerminalAnimation.frame(0).contains("✶ 思考中"));
-        assertTrue(TerminalAnimation.frame(1499).endsWith("(1.4s)"));
-        assertTrue(TerminalAnimation.frame(1500).contains("✻ 梳理思路中"));
+        assertTrue(TerminalAnimation.frame(0, "思考中").contains("✶ 思考中"));
+        assertTrue(TerminalAnimation.frame(600, "思考中").contains("\033[38;5;51m✶ 思考中"));
+        assertTrue(TerminalAnimation.frame(1499, "等待响应").endsWith("(1.4s)"));
+        assertTrue(TerminalAnimation.frame(1500, "梳理思路中").contains("✽ 梳理思路中"));
     }
 
     @Test
@@ -123,7 +209,7 @@ class TerminalAnimationTest {
     }
 
     @Test
-    void interactiveBannerCentersDetailsBesideTrueColorLogo() throws Exception {
+    void foregroundBannerKeepsTerminalBackground() throws Exception {
         var bytes = new ByteArrayOutputStream();
         var terminal =
                 new TerminalAnimation(
@@ -131,10 +217,11 @@ class TerminalAnimationTest {
         terminal.banner();
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertTrue(output.contains("\u001B[38;2;"));
-        assertTrue(output.contains("\u001B[48;2;"));
+        org.junit.jupiter.api.Assertions.assertFalse(output.contains("\u001B[48;"));
+        org.junit.jupiter.api.Assertions.assertFalse(output.contains("\033P"));
         assertTrue(output.contains("▄"));
         assertTrue(output.contains("▀"));
-        assertTrue(output.contains("\u001B[0m "));
+        assertTrue(output.startsWith("\u001B[0m"));
         var lines = output.replaceAll("\u001B\\[[0-9;]*m", "").lines().toList();
         assertEquals(16, lines.size());
         for (int i = 0; i < BANNER_LINES.length; i++) {

@@ -110,6 +110,8 @@ You> clone https://github.com/owner/repo into the workspace and tell me what it 
 You> /exit
 ```
 
+Windows 下，CLI 使用前景色字符绘制头像。正文首字出现前，状态行会显示模型及工具调用进度。使用 `CODING_MODEL_ID=openai:deepseek-flash` 时，请求会关闭模型的思考模式。
+
 workspace、聊天记录、配置都和你的项目目录、其他 harness 应用（dataagent / claw）相互隔离：
 
 - **Workspace**（agent 读写的 skills/memory/sessions/files）：`~/.agentscope/codingagent/workspace/`

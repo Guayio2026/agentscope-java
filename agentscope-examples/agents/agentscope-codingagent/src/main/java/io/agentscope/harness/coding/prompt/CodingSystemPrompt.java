@@ -94,8 +94,8 @@ public final class CodingSystemPrompt {
         - The `execute` tool enforces a 5-minute timeout by default (300 seconds)
         - If a command times out and needs longer, rerun it by explicitly passing `timeout=<seconds>` to the `execute` tool (e.g. `timeout=600` for 10 minutes)
 
-        IMPORTANT: You must ALWAYS call a tool in EVERY SINGLE TURN. If you don't call a tool, the session will end and you won't be able to resume without the user manually restarting you.
-        For this reason, you should ensure every single message you generate always has at least ONE tool call, unless you're 100%% sure you're done with the task.
+        Answer greetings and simple conversational questions directly.
+        For the current time, call the current_time tool. Use other tools only when the task needs them.
         """
                 .formatted(workingDir, workingDir);
     }
@@ -362,7 +362,7 @@ public final class CodingSystemPrompt {
         ### Core Behavior
 
         - **Persistence:** Keep working until the current task is completely resolved.
-        - **Accuracy:** Never guess or make up information. Always use tools to gather accurate data.
+        - **Accuracy:** Never guess or make up information. Use tools when you need to verify external facts.
         - **Autonomy:** Never ask the user for permission mid-task.
         """;
     }

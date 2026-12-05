@@ -52,9 +52,11 @@ import io.agentscope.harness.coding.session.SessionAgentManager;
 import io.agentscope.harness.coding.session.SessionStore;
 import io.agentscope.harness.coding.session.SubagentRunRegistry;
 import io.agentscope.harness.coding.session.tool.SessionsTool;
+import io.agentscope.harness.coding.tools.CurrentTimeTool;
 import io.agentscope.harness.coding.tools.FetchUrlTool;
 import io.agentscope.harness.coding.tools.GitHubApiTool;
 import io.agentscope.harness.coding.tools.HttpRequestTool;
+import io.agentscope.harness.coding.tools.WebSearchTool;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -154,8 +156,11 @@ public final class CodingBootstrap {
     static Toolkit createCodingToolkit() {
         Toolkit toolkit = new Toolkit();
         toolkit.registerTool(new HttpRequestTool());
+        toolkit.registerTool(new CurrentTimeTool());
         toolkit.registerTool(new FetchUrlTool());
         toolkit.registerTool(new GitHubApiTool());
+        toolkit.registerTool(new WebSearchTool());
+        toolkit.registerTool(new io.agentscope.harness.agent.tool.WebTools.WebFetchTool());
         return toolkit;
     }
 
@@ -468,6 +473,10 @@ public final class CodingBootstrap {
                         }
                         if (codingToolkit != null) {
                             b.toolkit(codingToolkit);
+                            if (codingToolkit.getToolNames().contains("web_search")
+                                    && codingToolkit.getToolNames().contains("web_fetch")) {
+                                b.disableWebTools();
+                            }
                         }
                         b.sysPrompt(
                                 io.agentscope.harness.coding.prompt.CodingSystemPrompt.build(

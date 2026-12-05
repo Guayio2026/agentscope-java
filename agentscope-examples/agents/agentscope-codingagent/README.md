@@ -171,6 +171,8 @@ You> clone https://github.com/owner/repo into the workspace and tell me what it 
 You> /exit
 ```
 
+On Windows the CLI draws the avatar with foreground characters. While waiting for the first answer text, the status line shows model and tool activity. With `CODING_MODEL_ID=openai:deepseek-flash`, requests disable thinking mode.
+
 Workspace, chat history, and config are isolated from your project tree and from other harness
 apps (dataagent, claw):
 

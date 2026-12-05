@@ -22,6 +22,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.agentscope.core.event.AgentResultEvent;
+import io.agentscope.core.event.ThinkingBlockDeltaEvent;
+import io.agentscope.core.event.ToolCallStartEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
@@ -87,6 +89,31 @@ class CodingChatCliTest {
         }
         rendering.get(5, TimeUnit.SECONDS);
         assertEquals("> 苍雪" + System.lineSeparator(), bytes.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void reportsRealStepsBeforeText() {
+        var bytes = new ByteArrayOutputStream();
+        var out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+        CodingChatCli.printReply(
+                Flux.just(
+                        new io.agentscope.core.event.TextBlockDeltaEvent("r", "b", ""),
+                        new ThinkingBlockDeltaEvent("r", "b", "private reasoning"),
+                        new ToolCallStartEvent("r", "c", "current_time"),
+                        result("完成")),
+                new TerminalAnimation(out, true),
+                out,
+                "> ",
+                "empty");
+        String output = bytes.toString(StandardCharsets.UTF_8);
+        org.junit.jupiter.api.Assertions.assertTrue(output.indexOf("等待模型响应") >= 0);
+        org.junit.jupiter.api.Assertions.assertTrue(
+                output.indexOf("模型思考中") > output.indexOf("等待模型响应"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                output.indexOf("正在调用工具 current_time") > output.indexOf("模型思考中"));
+        org.junit.jupiter.api.Assertions.assertFalse(output.contains("private reasoning"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                output.endsWith(TerminalAnimation.CLEAR + "> 完成" + System.lineSeparator()));
     }
 
     @Test

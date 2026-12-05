@@ -15,6 +15,7 @@
  */
 package io.agentscope.harness.coding.agent;
 
+import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.extensions.model.anthropic.AnthropicChatModel;
@@ -27,6 +28,7 @@ import io.agentscope.harness.agent.sandbox.impl.docker.DockerFilesystemSpec;
 import io.agentscope.harness.coding.model.FallbackModel;
 import io.agentscope.harness.coding.prompt.CodingSystemPrompt;
 import java.nio.file.Path;
+import java.util.Map;
 
 /**
  * Factory for the coding agent.
@@ -134,6 +136,12 @@ public final class CodingAgentFactory {
             String baseUrl = System.getenv("OPENAI_BASE_URL");
             OpenAIChatModel.Builder b =
                     OpenAIChatModel.builder().apiKey(apiKey).modelName(name).stream(true);
+            if ("deepseek-flash".equals(name) || "deepseek-v4-flash".equals(name)) {
+                b.generateOptions(
+                        GenerateOptions.builder()
+                                .additionalBodyParam("thinking", Map.of("type", "disabled"))
+                                .build());
+            }
             if (baseUrl != null && !baseUrl.isBlank()) {
                 b.baseUrl(baseUrl);
             }
