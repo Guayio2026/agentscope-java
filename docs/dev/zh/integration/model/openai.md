@@ -48,7 +48,7 @@ AgentScope Core 自带 Reactor Netty 作为默认 HTTP 传输。OpenAI 通过它
 
 ## 工具参数 Schema
 
-发送工具前，`OpenAIChatFormatter` 会检查每个工具的参数 schema：当其中含有 `$defs` / `definitions` 定义块时，把可解析的本地 `$ref` 引用内联展开并移除定义块——许多 OpenAI 兼容端点不接受带引用的 schema。不含定义块的 schema 原样发送。从 Java 类生成的 schema（如 Jackson、victools）普遍使用 `$defs`，因此无需手工预处理。
+发送工具前，`OpenAIChatFormatter` 会检查每个工具的参数 schema：当其中含有 `$defs` / `definitions` 定义块时，把可解析的本地 `$ref` 引用内联展开并移除定义块——许多 OpenAI 兼容端点不接受带引用的 schema。若根引用指向布尔值 `false`，则展开为 `{"not": {}}`，仍拒绝所有输入。不含定义块的 schema 原样发送。从 Java 类生成的 schema（如 Jackson、victools）普遍使用 `$defs`，因此无需手工预处理。
 
 如果 schema 在根节点或嵌套节点声明了 `$id`，或使用了 `$dynamicRef`、`$recursiveRef` 或锚点，格式化器会原样发送该 schema，以保留引用目标。普通 `$ref` 形成循环时，重复出现的引用会替换为普通 object schema，该处的校验约束会放宽。实例值（`default`、`const`、`enum`、`example`、`examples`）与 `dependentRequired` 原样保留。继承 `OpenAIChatFormatter` 的格式化器（DeepSeek、Kimi、GLM、MiniMax）自动获得同样行为。
 

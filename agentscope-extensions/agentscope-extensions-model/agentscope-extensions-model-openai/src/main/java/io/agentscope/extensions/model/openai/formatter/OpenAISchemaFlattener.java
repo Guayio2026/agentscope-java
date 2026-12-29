@@ -86,6 +86,10 @@ public final class OpenAISchemaFlattener {
             return schema;
         }
         Object result = resolve(schema, schema, Set.of());
+        // A tool's root must be an object. "not" of an empty schema rejects every instance.
+        if (Boolean.FALSE.equals(result)) {
+            return Map.of("not", Map.of());
+        }
         return result instanceof Map ? (Map<String, Object>) result : schema;
     }
 

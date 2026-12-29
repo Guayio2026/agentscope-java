@@ -316,6 +316,20 @@ class OpenAISchemaFlattenerTest {
 
     @Test
     @DisplayName("boolean schemas survive: false kept, true target adds no constraints")
+    void falseRootReferenceRemainsUnsatisfiableWithoutDefinitions() {
+        for (String defs : List.of("$defs", "definitions")) {
+            var schema =
+                    obj(
+                            defs,
+                            obj("A", obj("$ref", "#/" + defs + "/B"), "B", false),
+                            "$ref",
+                            "#/" + defs + "/A");
+            assertEquals(obj("not", obj()), OpenAISchemaFlattener.flatten(schema));
+            assertTrue(schema.containsKey(defs));
+        }
+    }
+
+    @Test
     void booleanSchemas() {
         Map<String, Object> schema =
                 obj(
