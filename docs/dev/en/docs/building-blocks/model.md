@@ -24,6 +24,8 @@ A **Credential** carries a provider's API auth fields (`apiKey`, `baseUrl`, …)
 
 This layering matches the natural UX in a frontend — register the credential first, then pick a model under it — so the UI authenticates once and shows everything that provider supports.
 
+For context window lookup, a numeric prefix must end at a digit boundary. For example, `gpt-5.1` matches `gpt-5.1-2026-01-01` but does not supply a window for `gpt-5.10`.
+
 ## Model extension modules
 
 Provider-specific model implementations have been moved out of `agentscope-core` into independent extension modules. Each provider module owns its chat model, credential, formatter, DTO, exception, and SDK/API client, etc.

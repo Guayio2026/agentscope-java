@@ -262,7 +262,13 @@ public final class ModelContextWindows {
         int bestValue = 0;
         for (Map.Entry<String, Integer> entry : knownModels.entrySet()) {
             String prefix = entry.getKey();
-            if (lower.startsWith(prefix) && prefix.length() > bestLen) {
+            if (prefix.length() > bestLen && lower.startsWith(prefix)) {
+                // Do not interpret a longer numeric version (e.g. 5.10) as 5.1.
+                if (lower.length() > prefix.length()
+                        && Character.isDigit(prefix.charAt(prefix.length() - 1))
+                        && Character.isDigit(lower.charAt(prefix.length()))) {
+                    continue;
+                }
                 bestLen = prefix.length();
                 bestValue = entry.getValue();
             }

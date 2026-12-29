@@ -235,6 +235,17 @@ class ModelContextWindowsTest {
     }
 
     @Test
+    void numericPrefixesDoNotMatchLongerVersionNumbers() {
+        assertEquals(0, resolve("openai/gpt-5.10"));
+        assertEquals(0, ModelContextWindows.lookup("o10", ModelContextWindows.OPENAI));
+        assertEquals(400_000, resolve("openai/gpt-5.1-2026-01-01"));
+        assertEquals(200_000, resolve("o1-preview"));
+        assertEquals(
+                42,
+                ModelContextWindows.lookup("gpt-5.10-mini", Map.of("gpt-5.1", 1, "gpt-5.10", 42)));
+    }
+
+    @Test
     void unknownNameStaysUnknown() {
         assertEquals(0, resolve("some-unreleased-model"));
         assertEquals(0, resolve("grok-5"));
