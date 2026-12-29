@@ -100,6 +100,8 @@ var worker = SseHandsWorker.builder(baseUri, "hands", handsRecords, resolver)
 worker.start();
 ```
 
+如需限制本地工具，请将已注册工具的 `HandsToolResolver` 通过 `resolver.only(Set.of("read_file"))` 筛选后传给 Worker 构造器。工具名从可信部署配置读取，需精确匹配。空集合禁用全部工具，未知名称会导致启动失败。仍需执行下述逐次授权检查。
+
 由应用提供两个权限检查函数。`checkCommand` 在受理前校验命令的租户、作用域和工具契约。`checkStart` 在启动单项工具前核实当前业务权限，返回 `Optional.empty()` 表示允许，返回拒绝理由时记录 `DENIED`。通过 `.parallelism(start, recovery)` 分别限制新调用和恢复调用的并发数。
 
 | 相对于私有入口的路径 | 用途 |

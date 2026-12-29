@@ -101,6 +101,8 @@ var worker = SseHandsWorker.builder(baseUri, "hands", handsRecords, resolver)
 worker.start();
 ```
 
+To expose only selected local tools, pass `resolver.only(Set.of("read_file"))` to the Worker builder, where `resolver` is a `HandsToolResolver` containing the installed bindings. Load the exact names from trusted deployment configuration. An empty set disables all tools and an unknown name fails at startup. Keep the authorization checks below for each call.
+
 Supply two permission checks. Before admission, `checkCommand` validates the tenant, scope, and tool contract. Before starting each tool, `checkStart` checks current business permissions. Return `Optional.empty()` to allow the call or a reason to record a `DENIED` result. Set separate start and recovery concurrency limits with `.parallelism(start, recovery)`.
 
 | Path relative to the private endpoint | Purpose |
