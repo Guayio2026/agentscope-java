@@ -39,6 +39,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -108,6 +109,38 @@ public final class SseHandsWorker implements AutoCloseable {
             RecordStore records,
             Function<ExecutionRequest, Executor> resolver) {
         return new Builder(endpoint, route, records, resolver);
+    }
+
+    /**
+     * Bind a local worker to explicit deployment settings. Pass System.getenv() or a scoped
+     * configuration map. The host supplies the persistent ledger, tool resolver and authorization.
+     */
+    public static Builder builderFromEnvironment(
+            Map<String, String> env,
+            RecordStore records,
+            Function<ExecutionRequest, Executor> resolver) {
+        String endpoint = env.get("HANDS_ENDPOINT");
+        String route = env.get("HANDS_ROUTE");
+        if (endpoint == null || endpoint.isBlank() || route == null || route.isBlank())
+            throw new IllegalArgumentException("HANDS_ENDPOINT and HANDS_ROUTE are required");
+        var worker = builder(URI.create(endpoint), route, records, resolver);
+        worker.parallelism(
+                setting(env, "HANDS_PARALLELISM", worker.parallelism),
+                setting(env, "HANDS_RECOVERY_PARALLELISM", worker.recoveryParallelism));
+        if (env.containsKey("HANDS_POLL_MILLIS"))
+            worker.pollInterval(Duration.ofMillis(setting(env, "HANDS_POLL_MILLIS", 0)));
+        return worker;
+    }
+
+    private static int setting(Map<String, String> env, String name, int fallback) {
+        if (!env.containsKey(name)) return fallback;
+        try {
+            int value = Integer.parseInt(env.get(name));
+            if (value > 0) return value;
+        } catch (NumberFormatException ignored) {
+            // Report the configuration key without echoing its value.
+        }
+        throw new IllegalArgumentException(name + " must be a positive integer");
     }
 
     public synchronized void start() {

@@ -110,6 +110,12 @@ worker.start();
 
 单条内联命令或事件编码后上限为 16 MiB。为两个 POST 路径保留并发处理能力，避免长连接用尽连接池。可以先用[双进程示例](https://github.com/agentscope-ai/agentscope-java/tree/main/agentscope-examples/durable/brain-hands/sse-sandbox-tests)验证连接与结果交付。示例在同一台机器上使用回环地址和两份 SQLite 存储。
 
+### 通过环境变量配置本地 Worker
+
+将上文的构造器调用替换为 `SseHandsWorker.builderFromEnvironment(System.getenv(), handsRecords, resolver)`。必填的 `HANDS_ENDPOINT` 是以 `/` 结尾的私有端点地址，`HANDS_ROUTE` 是已注册的路由名。请在返回的构造器上保留传输配置和权限检查。
+
+可选的正整数参数分别控制启动并发数（`HANDS_PARALLELISM`，默认 16）、恢复并发数（`HANDS_RECOVERY_PARALLELISM`，默认 8）和轮询间隔（`HANDS_POLL_MILLIS`，默认 250 毫秒）。配置无效时启动前即报错。执行账本和凭据由宿主提供。
+
 ## RocketMQ 执行
 
 引入 `io.agentscope:agentscope-extensions-durable-rocketmq`。部署支持 LiteTopic 的 Broker 和 Cluster Proxy，两端的 `ClientConfiguration` 指向 gRPC Proxy 地址，分别配置凭据和 TLS。

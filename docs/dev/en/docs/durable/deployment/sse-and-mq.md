@@ -111,6 +111,12 @@ Supply two permission checks. Before admission, `checkCommand` validates the ten
 
 Each encoded inline command or event must fit in 16 MiB. Reserve capacity for both POST routes so long-lived connections cannot exhaust the pool. The [two-process example](https://github.com/agentscope-ai/agentscope-java/tree/main/agentscope-examples/durable/brain-hands/sse-sandbox-tests) verifies connections and result delivery using loopback HTTP and separate SQLite stores on a single machine.
 
+### Configure a local Worker from the environment
+
+Replace the builder call above with `SseHandsWorker.builderFromEnvironment(System.getenv(), handsRecords, resolver)`. Set `HANDS_ENDPOINT` to the private base URI ending in `/` and `HANDS_ROUTE` to the registered route. Neither has a default. Keep the transport and permission checks on the returned builder.
+
+Optional positive integers control new starts (`HANDS_PARALLELISM`, default 16), recovery (`HANDS_RECOVERY_PARALLELISM`, default 8) and polling (`HANDS_POLL_MILLIS`, default 250 ms). Invalid settings fail before the Worker starts. The host supplies the ledger and credentials.
+
 ## RocketMQ execution
 
 Add `io.agentscope:agentscope-extensions-durable-rocketmq`. Deploy a LiteTopic-capable broker and Cluster Proxy. Point the `ClientConfiguration` on both sides at the gRPC Proxy endpoint and configure credentials and TLS for each side.
